@@ -3,6 +3,7 @@ import {
   Keypair,
   scValToNative,
   StrKey,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from '@stellar/stellar-sdk';
@@ -50,7 +51,7 @@ describe('return one Interest Deposit', () => {
     const returned = await returnTransaction(
       returnInput([leg(SPEND_SCALAR, 0, 10n)], proof, 10n),
     );
-    const transaction = TransactionBuilder.fromXDR(returned.envelope, NETWORK);
+    const transaction = transactionFrom(returned.envelope);
 
     expect(returned.accounts).toEqual([CHAIN_INDEX_0_ACCOUNT]);
     expect(transaction.source).toBe(RELAY_ACCOUNT);
@@ -97,9 +98,7 @@ describe('return one Interest Deposit', () => {
     expect(signatureVerifies(returned.envelope, other, 1)).toBe(true);
     expect(signatureVerifies(returned.envelope, CHAIN_INDEX_0_ACCOUNT, 1)).toBe(false);
     expect(envelopeHasAccount(returned.envelope, WALLET_ACCOUNT)).toBe(false);
-    expect(TransactionBuilder.fromXDR(returned.envelope, NETWORK).source).toBe(
-      RELAY_ACCOUNT,
-    );
+    expect(transactionFrom(returned.envelope).source).toBe(RELAY_ACCOUNT);
   });
 });
 
@@ -181,7 +180,7 @@ function addressHalf(contractId: string, offset: number): Buffer {
 }
 
 function invoke(envelope: string): xdr.InvokeContractArgs {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { func: xdr.HostFunction };
@@ -209,7 +208,7 @@ function authEntry(
   envelope: string,
   index: number,
 ): xdr.SorobanAuthorizationEntry | undefined {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { auth: xdr.SorobanAuthorizationEntry[] };
@@ -244,4 +243,12 @@ function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
     throw new Error('Return authorization has no signature');
   }
   return bytes;
+}
+
+function transactionFrom(envelope: string): Transaction {
+  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  if (!(transaction instanceof Transaction)) {
+    throw new TypeError('Expected a classic transaction.');
+  }
+  return transaction;
 }

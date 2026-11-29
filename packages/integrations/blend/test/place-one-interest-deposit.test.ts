@@ -8,6 +8,7 @@ import {
   hash,
   Keypair,
   StrKey,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from '@stellar/stellar-sdk';
@@ -162,7 +163,7 @@ describe('one Interest Deposit placement', () => {
 
   it('submits one relay-signed placement that creates the G and deposits', async () => {
     const unsigned = await placementTransaction(placementInput(PROOF, 9));
-    const transaction = TransactionBuilder.fromXDR(unsigned.envelope, NETWORK);
+    const transaction = transactionFrom(unsigned.envelope);
     expect(transaction.sequence).toBe('43');
     expect(transaction.signatures).toHaveLength(0);
     expect(transaction.operations.map((operation) => operation.type)).toEqual([
@@ -190,7 +191,7 @@ describe('one Interest Deposit placement', () => {
       kytExpirationLedger: 77,
       kytSignature: relayKyt,
     });
-    const submitted = TransactionBuilder.fromXDR(signed, NETWORK);
+    const submitted = transactionFrom(signed);
     const signature = submitted.signatures[0]?.signature();
     expect(submitted.sequence).toBe('101');
     expect(submitted.source).toBe(RELAY_ACCOUNT);
@@ -295,7 +296,7 @@ function createdAccount(envelope: string): {
   destination: string;
   startingBalance: string;
 } {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'createAccount',
   );
@@ -331,7 +332,7 @@ function transferCall(envelope: string): {
 }
 
 function depositEntry(envelope: string): xdr.SorobanAuthorizationEntry {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { auth?: xdr.SorobanAuthorizationEntry[] } | undefined;
@@ -343,7 +344,7 @@ function depositEntry(envelope: string): xdr.SorobanAuthorizationEntry {
 }
 
 function envelopeSource(envelope: string): string {
-  return TransactionBuilder.fromXDR(envelope, NETWORK).source;
+  return transactionFrom(envelope).source;
 }
 
 function depositCall(envelope: string): {
@@ -352,7 +353,7 @@ function depositCall(envelope: string): {
   hostFunction: Buffer;
   authorization: Buffer;
 } {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as {
@@ -374,7 +375,7 @@ function depositCall(envelope: string): {
 }
 
 function signatureVerifies(envelope: string): boolean {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as {
@@ -402,4 +403,12 @@ function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
     throw new Error('Placement authorization has no signature');
   }
   return bytes;
+}
+
+function transactionFrom(envelope: string): Transaction {
+  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  if (!(transaction instanceof Transaction)) {
+    throw new TypeError('Expected a classic transaction.');
+  }
+  return transaction;
 }
