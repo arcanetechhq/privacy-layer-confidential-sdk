@@ -25,7 +25,7 @@ export function exitLegValue(
       market_id: Buffer.from(leg.marketId),
       position: leg.account,
     })),
-    { type: EXIT_LEG_TYPE },
+    { type: EXIT_LEG_TYPE as never },
   );
 }
 

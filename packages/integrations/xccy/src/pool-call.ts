@@ -35,7 +35,7 @@ export function poolCall(input: {
         signature: Buffer.from(input.kytSignature),
       },
     },
-    { type: POOL_CALL_TYPE },
+    { type: POOL_CALL_TYPE as never },
   );
 }
 
