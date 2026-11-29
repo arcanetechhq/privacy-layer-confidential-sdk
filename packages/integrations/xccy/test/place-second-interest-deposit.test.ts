@@ -4,6 +4,7 @@ import {
   hash,
   Keypair,
   StrKey,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from '@stellar/stellar-sdk';
@@ -205,11 +206,11 @@ function envelopeHasAccount(envelope: string, account: string): boolean {
 }
 
 function envelopeSource(envelope: string): string {
-  return TransactionBuilder.fromXDR(envelope, NETWORK).source;
+  return transactionFrom(envelope).source;
 }
 
 function placedPosition(envelope: string): { account: string; transferFrom: string } {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as {
@@ -227,7 +228,7 @@ function placedPosition(envelope: string): { account: string; transferFrom: stri
 }
 
 function signatureVerifies(envelope: string, account: string): boolean {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { auth: xdr.SorobanAuthorizationEntry[] };
@@ -252,4 +253,12 @@ function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
     throw new Error('Placement authorization has no signature');
   }
   return bytes;
+}
+
+function transactionFrom(envelope: string): Transaction {
+  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  if (!(transaction instanceof Transaction)) {
+    throw new TypeError('Expected a classic transaction.');
+  }
+  return transaction;
 }

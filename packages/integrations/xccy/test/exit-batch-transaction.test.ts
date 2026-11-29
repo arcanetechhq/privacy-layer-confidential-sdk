@@ -3,6 +3,7 @@ import {
   Keypair,
   scValToNative,
   StrKey,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from '@stellar/stellar-sdk';
@@ -45,13 +46,13 @@ describe('one private note for a deposit batch', () => {
       sourceSequence: '42',
       signatureExpirationLedger: EXPIRATION_LEDGER,
     });
-    const transaction = TransactionBuilder.fromXDR(settled.envelope, NETWORK);
+    const transaction = transactionFrom(settled.envelope);
 
     expect(settled.accounts).toEqual([first, second]);
     expect(transaction.source).toBe(RELAY_ACCOUNT);
     expect(envelopeHasAccount(settled.envelope, WALLET_ACCOUNT)).toBe(false);
     expect(invoked(settled.envelope).functionName().toString()).toBe('settle_batch');
-    expect(scValToNative(invoked(settled.envelope).args()[0])).toEqual([
+    expect(scValToNative(firstArgument(invoked(settled.envelope)))).toEqual([
       { market_id: Buffer.from(MARKET), position: first },
       { market_id: Buffer.from(OTHER_MARKET), position: second },
     ]);
@@ -74,9 +75,7 @@ describe('one private note for a deposit batch', () => {
     const roots = authRoots(deposited.envelope);
 
     expect(deposited.accounts).toEqual([first, second]);
-    expect(TransactionBuilder.fromXDR(deposited.envelope, NETWORK).source).toBe(
-      RELAY_ACCOUNT,
-    );
+    expect(transactionFrom(deposited.envelope).source).toBe(RELAY_ACCOUNT);
     expect(envelopeHasAccount(deposited.envelope, WALLET_ACCOUNT)).toBe(false);
     expect(invoked(deposited.envelope).functionName().toString()).toBe('deposit_batch');
     const [firstAuth, secondAuth] = authEntries(deposited.envelope);
@@ -85,7 +84,7 @@ describe('one private note for a deposit batch', () => {
     expect(roots[0]?.includes(proof)).toBe(false);
     expect(roots[1]?.includes(proof)).toBe(false);
     expect(Buffer.from(invoked(deposited.envelope).toXDR()).includes(proof)).toBe(true);
-    expect(scValToNative(invoked(deposited.envelope).args()[0])).toEqual([
+    expect(scValToNative(firstArgument(invoked(deposited.envelope)))).toEqual([
       { market_id: Buffer.from(MARKET), position: first },
       { market_id: Buffer.from(MARKET), position: second },
     ]);
@@ -167,8 +166,16 @@ function addressHalf(contractId: string, offset: number): Buffer {
   return Buffer.concat([Buffer.alloc(16), raw.subarray(offset, offset + 16)]);
 }
 
+function firstArgument(invocation: xdr.InvokeContractArgs): xdr.ScVal {
+  const argument = invocation.args()[0];
+  if (!argument) {
+    throw new Error('Invocation has no argument');
+  }
+  return argument;
+}
+
 function invoked(envelope: string): xdr.InvokeContractArgs {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { func: xdr.HostFunction };
@@ -176,7 +183,7 @@ function invoked(envelope: string): xdr.InvokeContractArgs {
 }
 
 function authEntries(envelope: string): xdr.SorobanAuthorizationEntry[] {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { auth: xdr.SorobanAuthorizationEntry[] };
@@ -217,4 +224,12 @@ function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
     throw new Error('Exit authorization has no signature');
   }
   return bytes;
+}
+
+function transactionFrom(envelope: string): Transaction {
+  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  if (!(transaction instanceof Transaction)) {
+    throw new TypeError('Expected a classic transaction.');
+  }
+  return transaction;
 }

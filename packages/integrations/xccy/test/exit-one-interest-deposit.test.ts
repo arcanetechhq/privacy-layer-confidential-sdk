@@ -1,4 +1,11 @@
-import { hash, Keypair, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import {
+  hash,
+  Keypair,
+  StrKey,
+  Transaction,
+  TransactionBuilder,
+  xdr,
+} from '@stellar/stellar-sdk';
 import { buildAuthorizationEntryPreimage } from '@stellar/stellar-sdk';
 import { describe, expect, it } from 'vitest';
 import {
@@ -144,7 +151,7 @@ describe('exit one matured Interest Deposit', () => {
 
   it('settles through the relay with the Interest Deposit G', async () => {
     const settled = await settleTransaction(settleInput());
-    const transaction = TransactionBuilder.fromXDR(settled.envelope, NETWORK);
+    const transaction = transactionFrom(settled.envelope);
 
     expect(settled.account).toBe(CHAIN_INDEX_0_ACCOUNT);
     expect(transaction.source).toBe(RELAY_ACCOUNT);
@@ -168,9 +175,7 @@ describe('exit one matured Interest Deposit', () => {
     );
 
     expect(deposited.account).toBe(CHAIN_INDEX_0_ACCOUNT);
-    expect(TransactionBuilder.fromXDR(deposited.envelope, NETWORK).source).toBe(
-      RELAY_ACCOUNT,
-    );
+    expect(transactionFrom(deposited.envelope).source).toBe(RELAY_ACCOUNT);
     expect(envelopeHasAccount(deposited.envelope, WALLET_ACCOUNT)).toBe(false);
     expect(invoked(deposited.envelope).functionName().toString()).toBe('deposit');
     expect(signatureVerifies(deposited.envelope, CHAIN_INDEX_0_ACCOUNT)).toBe(true);
@@ -260,7 +265,7 @@ function addressHalf(contractId: string, offset: number): Buffer {
 }
 
 function invoked(envelope: string): xdr.InvokeContractArgs {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { func: xdr.HostFunction };
@@ -277,7 +282,7 @@ function authBytes(envelope: string): Buffer {
 }
 
 function authEntry(envelope: string): xdr.SorobanAuthorizationEntry | undefined {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { auth: xdr.SorobanAuthorizationEntry[] };
@@ -312,4 +317,12 @@ function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
     throw new Error('Exit authorization has no signature');
   }
   return bytes;
+}
+
+function transactionFrom(envelope: string): Transaction {
+  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  if (!(transaction instanceof Transaction)) {
+    throw new TypeError('Expected a classic transaction.');
+  }
+  return transaction;
 }

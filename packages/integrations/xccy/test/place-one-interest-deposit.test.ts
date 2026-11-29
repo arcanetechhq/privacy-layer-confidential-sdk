@@ -8,6 +8,7 @@ import {
   Keypair,
   scValToNative,
   StrKey,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from '@stellar/stellar-sdk';
@@ -151,7 +152,7 @@ describe('one xccy Interest Deposit placement', () => {
       ...placementInput(PROOF, 9),
       trustline: { assetCode: 'USDC', issuer: ISSUER },
     });
-    const transaction = TransactionBuilder.fromXDR(placed.envelope, NETWORK);
+    const transaction = transactionFrom(placed.envelope);
 
     expect(transaction.source).toBe(RELAY_ACCOUNT);
     expect(transaction.operations.map((operation) => operation.type)).toEqual([
@@ -166,7 +167,7 @@ describe('one xccy Interest Deposit placement', () => {
     });
     expect('trustlineEnvelope' in placed).toBe(false);
 
-    const setup = TransactionBuilder.fromXDR(
+    const setup = transactionFrom(
       placementAccountSetup({
         relayAccount: RELAY_ACCOUNT,
         sourceSequence: '42',
@@ -175,7 +176,6 @@ describe('one xccy Interest Deposit placement', () => {
         issuer: ISSUER,
         networkPassphrase: NETWORK,
       }),
-      NETWORK,
     );
     expect(setup.source).toBe(RELAY_ACCOUNT);
     expect(setup.fee).toBe('200');
@@ -285,29 +285,36 @@ function envelopeBytes(envelope: string): Buffer {
 }
 
 function envelopeSource(envelope: string): string {
-  return TransactionBuilder.fromXDR(envelope, NETWORK).source;
+  return transactionFrom(envelope).source;
 }
 
-function trustlineOperation(
-  transaction: ReturnType<typeof TransactionBuilder.fromXDR>,
-): {
+function trustlineOperation(transaction: Transaction): {
   source: string | undefined;
   code: string;
   issuer: string;
 } {
   const operation = transaction.operations.find((item) => item.type === 'changeTrust');
-  if (!operation || operation.type !== 'changeTrust' || operation.line.isNative()) {
+  if (
+    !operation ||
+    operation.type !== 'changeTrust' ||
+    !('isNative' in operation.line) ||
+    operation.line.isNative()
+  ) {
+    throw new Error('Placement transaction has no trustline');
+  }
+  const issuer = operation.line.getIssuer();
+  if (!issuer) {
     throw new Error('Placement transaction has no trustline');
   }
   return {
     source: operation.source,
     code: operation.line.getCode(),
-    issuer: operation.line.getIssuer(),
+    issuer,
   };
 }
 
 function setupOperation(
-  transaction: ReturnType<typeof TransactionBuilder.fromXDR>,
+  transaction: Transaction,
   type: string,
 ): { destination?: string; startingBalance?: string } {
   const operation = transaction.operations.find((item) => item.type === type);
@@ -320,10 +327,7 @@ function setupOperation(
   };
 }
 
-function gSignatureCovers(
-  transaction: ReturnType<typeof TransactionBuilder.fromXDR>,
-  hash: Buffer,
-): boolean {
+function gSignatureCovers(transaction: Transaction, hash: Buffer): boolean {
   const signer = Keypair.fromPublicKey(CHAIN_INDEX_0_ACCOUNT);
   return transaction.signatures.some((signature) =>
     signer.verify(hash, signature.signature()),
@@ -339,7 +343,7 @@ function openCall(envelope: string): {
   hostFunction: Buffer;
   authorization: Buffer;
 } {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as {
@@ -370,7 +374,7 @@ function transferCall(envelope: string): {
   to: string;
   amount: string;
 } {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = transactionFrom(envelope);
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { auth: xdr.SorobanAuthorizationEntry[] };
@@ -387,4 +391,12 @@ function transferCall(envelope: string): {
     to: Address.fromScVal(args[1]!).toString(),
     amount: args[2]!.i128().lo().toString(),
   };
+}
+
+function transactionFrom(envelope: string): Transaction {
+  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  if (!(transaction instanceof Transaction)) {
+    throw new TypeError('Expected a classic transaction.');
+  }
+  return transaction;
 }
