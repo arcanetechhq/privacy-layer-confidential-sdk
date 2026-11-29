@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.5
+
+### Patch Changes
+
+- 8c1474c: Add Blend Interest Deposit placement. A public deposit that returns a Blend payout uses the public-withdrawal fee.
+
 ## 0.8.4
 
 ### Patch Changes
