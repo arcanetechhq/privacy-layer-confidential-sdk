@@ -88,7 +88,7 @@ function authorizedArguments(input: ReturnEnvelopeInput): xdr.ScVal[] {
 function requestList(legs: readonly ReturnLegDraft[]): xdr.ScVal {
   return nativeToScVal(
     legs.map((leg) => ({ position: leg.account, amount: leg.amount })),
-    { type: REQUEST_LIST },
+    { type: REQUEST_LIST as never },
   );
 }
 
