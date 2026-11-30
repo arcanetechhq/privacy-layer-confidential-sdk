@@ -1,5 +1,11 @@
 # @arcanetech/privacy-sdk-blend
 
+## 0.1.1
+
+### Patch Changes
+
+- 4875d86: Republish the Interest Deposit packages. The registry already has 0.1.0 staged, so that version cannot be published.
+
 ## 0.1.0
 
 ### Minor Changes
