@@ -1,6 +1,6 @@
 {
   "name": "@arcanetech/privacy-sdk-xccy",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "xccy Interest Deposit placement for the Arcane privacy SDK",
   "type": "module",
   "main": "./dist/index.js",
@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@arcanetech/privacy-sdk-core": "0.5.0",
-    "@arcanetech/privacy-sdk-stellar": "0.8.4",
+    "@arcanetech/privacy-sdk-stellar": "0.8.5",
     "@stellar/stellar-sdk": "^16.0.1",
     "buffer": "^6.0.3",
     "zod": "^3.24.2"
