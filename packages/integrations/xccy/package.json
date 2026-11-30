@@ -1,6 +1,6 @@
 {
   "name": "@arcanetech/privacy-sdk-xccy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "xccy Interest Deposit placement for the Arcane privacy SDK",
   "type": "module",
   "main": "./dist/index.js",
