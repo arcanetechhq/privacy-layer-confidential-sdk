@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.6
+
+### Patch Changes
+
+- d6370f8: Require privacy pool client 0.16.0 so installs pick up the contracts that freeze public output and stop emitting audit slot events.
+
 ## 0.8.5
 
 ### Patch Changes

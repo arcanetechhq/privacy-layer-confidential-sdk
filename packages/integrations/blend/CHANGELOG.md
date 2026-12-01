@@ -1,5 +1,12 @@
 # @arcanetech/privacy-sdk-blend
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [d6370f8]
+  - @arcanetech/privacy-sdk-stellar@0.8.6
+
 ## 0.1.2
 
 ### Patch Changes
