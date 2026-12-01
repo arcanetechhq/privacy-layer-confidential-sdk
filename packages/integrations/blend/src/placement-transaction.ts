@@ -1,6 +1,7 @@
 import type { RelayTransactPackageV1 } from '@arcanetech/privacy-sdk-stellar/transact';
 import { deriveInterestDepositSeed } from './derive-interest-deposit-seed.js';
 import { interestDepositAccount } from './interest-deposit-account.js';
+import { signedPlacementAccountSetup } from './placement-account-setup.js';
 import { buildPlacementEnvelope } from './placement-envelope.js';
 import { placementAuthorization } from './placement-authorization.js';
 import {
@@ -16,6 +17,7 @@ export interface PlacementTransaction {
   chainIndex: number;
   account: string;
   envelope: string;
+  setup: string;
   relay: RelayTransactPackageV1;
   underlying: bigint;
 }
@@ -42,6 +44,7 @@ export interface PlacementTransactionInput {
   recordedShares: bigint;
   exchangeRate: bigint;
   chainIndex: number;
+  trustline?: { assetCode: string; issuer: string };
 }
 
 export async function placementTransaction(
@@ -68,10 +71,21 @@ export async function placementTransaction(
     signedSignals: authorization.signedSignals,
     publicSignals: publicSignalBytes(input.publicSignals),
   });
+  const setup = signedPlacementAccountSetup({
+    relayAccount: input.relayAccount,
+    sourceSequence: input.sourceSequence,
+    account,
+    assetCode: input.trustline?.assetCode ?? 'XLM',
+    issuer: input.trustline?.issuer ?? input.relayAccount,
+    networkPassphrase: input.networkPassphrase,
+    seed,
+    ...(input.trustline ? {} : { includeTrustline: false }),
+  });
   return {
     chainIndex: input.chainIndex,
     account,
     envelope,
+    setup,
     relay,
     underlying: underlyingFromShares(input.recordedShares, input.exchangeRate),
   };

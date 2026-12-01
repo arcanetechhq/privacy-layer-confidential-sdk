@@ -193,6 +193,12 @@ describe('one xccy Interest Deposit placement', () => {
       issuer: ISSUER,
     });
     expect(gSignatureCovers(transaction, setup.hash())).toBe(true);
+    const submitted = TransactionBuilder.fromXDR(placed.setup, NETWORK);
+    expect(submitted.operations.map((operation) => operation.type)).toEqual([
+      'createAccount',
+      'changeTrust',
+    ]);
+    expect(submitted.signatures).toHaveLength(1);
   });
 });
 

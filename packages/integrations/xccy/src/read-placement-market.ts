@@ -34,17 +34,17 @@ export async function readPlacementMarket(
 ): Promise<PlacementMarket | undefined> {
   const [approved, feeBuffer, quote, window, listing] = await Promise.all([
     simulate(input, input.lockYieldContractId, 'is_pool_approved', [
-      poolId(input.marketId),
+      lockYieldPoolId(input.marketId),
     ]),
     simulate(input, input.lockYieldContractId, 'calculate_fee', [
-      poolId(input.marketId),
+      lockYieldPoolId(input.marketId),
       nativeToScVal(input.principal, { type: 'i128' }),
     ]),
     simulate(input, input.lockYieldContractId, 'current_sqrt_price', [
-      poolId(input.marketId),
+      lockYieldPoolId(input.marketId),
     ]),
     simulate(input, input.lockYieldContractId, 'market_window', [
-      poolId(input.marketId),
+      lockYieldPoolId(input.marketId),
     ]),
     readAdapterListing(input),
   ]);
@@ -146,8 +146,8 @@ async function simulate(
   return scValToNative(simulated.result.retval);
 }
 
-function poolId(marketId: Uint8Array): xdr.ScVal {
-  return nativeToScVal(Buffer.from(marketId), { type: 'bytes' });
+function lockYieldPoolId(marketId: Uint8Array): xdr.ScVal {
+  return xdr.ScVal.scvVec([xdr.ScVal.scvBytes(Buffer.from(marketId))]);
 }
 
 function rpcServer(sorobanRpcUrl: string): rpc.Server {

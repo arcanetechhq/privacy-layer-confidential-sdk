@@ -212,6 +212,30 @@ describe('one Interest Deposit placement', () => {
     expect(call.hostFunction.includes(PROOF)).toBe(true);
     expect(envelopeBytes(signed).includes(rawPublicKey(WALLET_ACCOUNT))).toBe(false);
   });
+
+  it('signs the account setup the relayer submits before the deposit', async () => {
+    const issuer = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 6)).publicKey();
+    const placed = await placementTransaction({
+      ...placementInput(PROOF, 9),
+      trustline: { assetCode: 'USDC', issuer },
+    });
+    const setup = new Transaction(placed.setup, NETWORK);
+
+    expect(setup.source).toBe(RELAY_ACCOUNT);
+    expect(setup.operations.map((operation) => operation.type)).toEqual([
+      'createAccount',
+      'changeTrust',
+    ]);
+    expect(setup.operations[0]).toMatchObject({
+      destination: CHAIN_INDEX_0_ACCOUNT,
+      startingBalance: '2.0000000',
+    });
+    expect(setup.operations[1]).toMatchObject({
+      source: CHAIN_INDEX_0_ACCOUNT,
+      line: { code: 'USDC', issuer },
+    });
+    expect(setup.signatures).toHaveLength(1);
+  });
 });
 
 function field(value: number): Uint8Array {

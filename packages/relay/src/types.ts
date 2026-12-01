@@ -42,6 +42,8 @@ export type RelayPackageJson = {
   outputNoteEphemeralScalars?: string[];
   escrowAuthorization?: string;
   keyVersionHints?: Array<number | undefined>;
+  placementEnvelope?: string;
+  placementSetup?: string;
 };
 
 export type SafeDisplayMetadata = {
