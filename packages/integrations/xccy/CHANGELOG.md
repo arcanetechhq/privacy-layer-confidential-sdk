@@ -1,5 +1,11 @@
 # @arcanetech/privacy-sdk-xccy
 
+## 0.1.2
+
+### Patch Changes
+
+- 87aef99: Return a signed placement account setup from `placementTransaction` so the relayer can create the one-off Interest Deposit account and its trustline before it simulates the placement. Add `placementEnvelope` and `placementSetup` to the relay package type. Encode the xccy LockYield pool id as the contract's single-field struct.
+
 ## 0.1.1
 
 ### Patch Changes
