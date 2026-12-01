@@ -1,6 +1,6 @@
 {
   "name": "@arcanetech/privacy-sdk-blend",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Blend Interest Deposit placement for the Arcane privacy SDK",
   "type": "module",
   "main": "./dist/index.js",
