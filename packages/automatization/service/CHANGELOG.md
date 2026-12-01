@@ -1,5 +1,13 @@
 # @arcanetech/privacy-sdk-automatization-service
 
+## 0.0.3
+
+### Patch Changes
+
+- e4bb218: Require privacy pool client 0.16.0 so plan execution uses the same contracts as the Stellar preset.
+- Updated dependencies [d6370f8]
+  - @arcanetech/privacy-sdk-stellar@0.8.6
+
 ## 0.0.2
 
 ### Patch Changes
