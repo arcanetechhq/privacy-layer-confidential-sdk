@@ -42,10 +42,10 @@ export async function simulateView(input: {
 }
 
 export function bytesValue(value: xdr.ScVal, what: string): Buffer {
-  if (value.switch() !== xdr.ScValType.scvBytes()) {
+  if (value.type !== 'scvBytes') {
     throw new Error(`${what} did not return bytes`);
   }
-  return Buffer.from(value.bytes());
+  return Buffer.from(value.bytes.toBytes());
 }
 
 export function delay(ms: number): Promise<void> {

@@ -72,10 +72,12 @@ async function transactTransaction(context: SimulateContext, proved: ProvedTrans
         xdr.ScVal.scvBytes(hexBuffer(proved.proofHex)),
         xdr.ScVal.scvBytes(hexBuffer(proved.publicHex)),
         xdr.ScVal.scvBytes(hexBuffer(proved.ciphertextHex)),
-        kytAuthorizationScValue({
-          expirationLedger: proved.kytExpirationLedger,
-          signature: signatureBytes(proved.kytSignature),
-        }),
+        xdr.ScVal.fromXdr(
+          kytAuthorizationScValue({
+            expirationLedger: proved.kytExpirationLedger,
+            signature: signatureBytes(proved.kytSignature),
+          }).toXDR(),
+        ),
       ),
     )
     .setTimeout(300)
@@ -86,19 +88,48 @@ function externalSigner(from: string, context: SimulateContext): boolean {
   return from !== context.serviceAccount;
 }
 
+function stampedAddress(
+  address: xdr.SorobanAddressCredentials,
+  from: string,
+  ledger: number,
+): xdr.SorobanAddressCredentials {
+  if (
+    Address.fromScAddress(address.address).toString() !== from ||
+    address.signatureExpirationLedger !== 0
+  ) {
+    return address;
+  }
+  return new xdr.SorobanAddressCredentials({
+    address: address.address,
+    nonce: address.nonce,
+    signatureExpirationLedger: ledger,
+    signature: address.signature,
+  });
+}
+
 function stampExpiration(
   entry: xdr.SorobanAuthorizationEntry,
   from: string,
   ledger: number,
-): void {
-  const credentials = entry.credentials();
-  if (
-    credentials.switch() === xdr.SorobanCredentialsType.sorobanCredentialsAddress() &&
-    Address.fromScAddress(credentials.address().address()).toString() === from &&
-    credentials.address().signatureExpirationLedger() === 0
-  ) {
-    credentials.address().signatureExpirationLedger(ledger);
+): xdr.SorobanAuthorizationEntry {
+  const credentials = entry.credentials;
+  if (credentials.type === 'sorobanCredentialsAddress') {
+    return new xdr.SorobanAuthorizationEntry({
+      credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
+        stampedAddress(credentials.address, from, ledger),
+      ),
+      rootInvocation: entry.rootInvocation,
+    });
   }
+  if (credentials.type === 'sorobanCredentialsAddressV2') {
+    return new xdr.SorobanAuthorizationEntry({
+      credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(
+        stampedAddress(credentials.addressV2, from, ledger),
+      ),
+      rootInvocation: entry.rootInvocation,
+    });
+  }
+  return entry;
 }
 
 export async function simulateTransact(
@@ -118,14 +149,14 @@ export async function simulateTransact(
   }
   const external = externalSigner(proved.from, context);
   const auth = simulated.result.auth.map((entry) => {
-    if (external) {
-      stampExpiration(
-        entry,
-        proved.from,
-        simulated.latestLedger + AUTH_EXPIRATION_LEDGERS,
-      );
-    }
-    return entry.toXDR('base64');
+    const stamped = external
+      ? stampExpiration(
+          entry,
+          proved.from,
+          simulated.latestLedger + AUTH_EXPIRATION_LEDGERS,
+        )
+      : entry;
+    return stamped.toXdr('base64');
   });
   const signIndexes = auth.flatMap((entry, index) =>
     external && signerOf(entry) === proved.from ? [index] : [],
@@ -135,12 +166,12 @@ export async function simulateTransact(
       walletPreimage(auth[index] ?? '', context.network.networkPassphrase),
     ),
     packed: {
-      txXdr: transaction.toXDR(),
+      txXdr: transaction.toXdr(),
       minResourceFee: simulated.minResourceFee,
-      transactionData: simulated.transactionData.build().toXDR('base64'),
+      transactionData: simulated.transactionData.build().toXdr('base64'),
       auth,
       signIndexes,
-      retval: simulated.result.retval.toXDR('base64'),
+      retval: simulated.result.retval.toXdr('base64'),
       latestLedger: simulated.latestLedger,
     },
   };
