@@ -3,8 +3,8 @@ import {
   type PinnedNote,
   type PinnedNotePresence,
 } from '@arcanetech/privacy-sdk-automatization-plan';
-import { readTreeLeafCommitments } from '@arcanetech/privacy-sdk-stellar/transact';
 import { xdr, type rpc } from '@stellar/stellar-sdk';
+import { readPoolLeafCommitments } from './pool-leaves.js';
 import type { CurrentRoot, PlanStore, Presence } from '../../ports/index.js';
 import {
   bytesValue,
@@ -62,22 +62,17 @@ async function readRoot(view: PoolView): Promise<string> {
 
 async function readLeaves(view: PoolView): Promise<readonly string[]> {
   const count = await call(view, 'get_commitment_count');
-  if (count.switch() !== xdr.ScValType.scvU32()) {
+  if (count.type !== 'scvU32') {
     throw new Error('Pool commitment count did not return a u32');
   }
-  return readTreeLeafCommitments({
-    reader: view.server,
-    contractId: view.network.poolContract,
-    startIndex: 0,
-    endIndex: count.u32(),
-  });
+  return readPoolLeafCommitments(view.server, view.network.poolContract, count.u32);
 }
 
 async function isConsumed(view: PoolView, nullifierHash: string): Promise<boolean> {
   const value = await call(view, 'is_nulifier_hash_consumed', [
     xdr.ScVal.scvBytes(fieldBytes(nullifierHash)),
   ]);
-  return value.switch() === xdr.ScValType.scvBool() && value.b();
+  return value.type === 'scvBool' && value.b;
 }
 
 async function pinnedNotes(
