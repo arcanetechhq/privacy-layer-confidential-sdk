@@ -1,6 +1,6 @@
 {
   "name": "@arcanetech/privacy-sdk-automatization-service",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Compose a Plan and run its Steps behind quote, proof, inspect, and submit ports",
   "type": "module",
   "main": "./dist/index.js",

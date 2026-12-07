@@ -1,5 +1,11 @@
 # @arcanetech/privacy-sdk-automatization-service
 
+## 0.0.4
+
+### Patch Changes
+
+- 8d3ed85: Build pool transactions with stellar-sdk 17 and restore archived contract code before submission.
+
 ## 0.0.3
 
 ### Patch Changes
