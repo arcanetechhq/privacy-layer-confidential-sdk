@@ -6,6 +6,7 @@ export type {
 } from './notes.js';
 export type {
   ComposeInput,
+  BoundNoteDeriver,
   NoteDerivation,
   NoteDeriver,
   Recipient,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Deposit, Payout, Plan, Row } from '../src/index.js';
+import {
+  readPlan,
+  type Deposit,
+  type Payout,
+  type Plan,
+  type Row,
+} from '../src/index.js';
 
 function asDeposit(row: Row | undefined): Deposit {
   if (row?.kind !== 'deposit') {
@@ -18,6 +24,7 @@ function asPayout(row: Row | undefined): Payout {
 describe('Plan document', () => {
   it('reads pinned note plaintext, Free tokens, the Step interval, the Payout, and a transaction id', () => {
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         {
           kind: 'deposit',
@@ -82,5 +89,18 @@ describe('Plan document', () => {
     expect(payout.transfer?.interval).toBe(5n);
     expect(payout.transfer).not.toHaveProperty('transactionId');
     expect(payout.withdrawal.transactionId).toBe('tx-withdraw');
+  });
+
+  it('refuses a document without a note random', () => {
+    expect(() => readPlan({ rows: [] })).toThrow('A Plan requires its note random');
+    expect(() => readPlan({ noteRandom: '', rows: [] })).toThrow(
+      'A Plan requires its note random',
+    );
+  });
+
+  it('reads a document that carries a note random', () => {
+    expect(readPlan({ noteRandom: 'draft-random', rows: [] }).noteRandom).toBe(
+      'draft-random',
+    );
   });
 });

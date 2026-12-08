@@ -47,7 +47,12 @@ Returns the commitment and nullifier hash of a note plaintext. `compose` calls i
 
 ```ts
 interface NoteDeriver {
-  derive(plaintext: NotePlaintext): NoteDerivation;
+  freshNoteRandom(): string;
+  bind(noteRandom: string): BoundNoteDeriver;
+}
+
+interface BoundNoteDeriver {
+  derive(plaintext: NotePlaintext, owner?: string): NoteDerivation;
 }
 
 interface NoteDerivation {
@@ -56,7 +61,9 @@ interface NoteDerivation {
 }
 ```
 
-**SDK implementation:** `createStellarNoteDeriver(config)` from `/stellar`. It derives every note from your service secret and a note salt. Persist the salt: a new salt changes every commitment, so Plans confirmed under the old salt no longer match.
+Implement `bind` so the returned `derive` closes over `noteRandom`. `compose` calls `freshNoteRandom` once, stores it on the Plan, and binds before it derives pinned notes. Pass the same Plan back to `bind` when you open those notes again. A Plan with no `noteRandom`, or with an empty one, is refused when it is read.
+
+**SDK implementation:** `createStellarNoteDeriver(config)` from `/stellar`. `bind` returns openings for pinned notes and recipient notes. `openUnspent` stays on the unbound deriver, because that note already exists in the pool. Persist the salt: a new salt changes every commitment, so Plans confirmed under the old salt no longer match. A new `noteRandom` keeps two Plans with the same recipients and amounts from sharing commitments.
 
 ## PlanStore
 
@@ -205,7 +212,7 @@ Builds the pool transaction for one Step. The request carries the Step's pinned 
 
 ```ts
 interface Proofs {
-  prove(input: ProofRequest): Promise<TransactInvocation>;
+  prove(input: ProofRequest, plan: Plan): Promise<TransactInvocation>;
 }
 
 interface ProofRequest {
@@ -298,11 +305,15 @@ Reports whether the service scalar owns a pinned note. `confirm` calls it for ev
 
 ```ts
 interface NoteOwnership {
-  isOwnedByServiceScalar(note: PinnedNote, serviceScalar: string): Promise<boolean>;
+  isOwnedByServiceScalar(
+    note: PinnedNote,
+    serviceScalar: string,
+    notes: BoundNoteDeriver,
+  ): Promise<boolean>;
 }
 ```
 
-**SDK implementation:** `createDerivedNoteOwnership(notes, serviceScalar)` derives the note again with your `NoteDeriver` and compares the commitment and nullifier hash.
+**SDK implementation:** `createDerivedNoteOwnership(serviceScalar)` derives the note again with the bound deriver, then compares the commitment and nullifier hash. `confirm` binds the Plan before it calls this.
 
 ## Test without a pool
 

@@ -4,6 +4,7 @@ import {
   planFromDrafts,
   type RowDraft,
 } from '../../domain/drafts/index.js';
+import { openPlanNotes } from '../../domain/notes/index.js';
 import { selectRole } from '../../domain/steps/index.js';
 import { FreeTokensBelowFloorError } from '../../errors/index.js';
 import type { NoteDeriver, StepPlace } from '../../ports/index.js';
@@ -78,5 +79,5 @@ export function reviseFreeTokens(
     throw new Error('No Deposit covers this Step');
   }
   deposit.amount += freeTokens - previous;
-  return planFromDrafts(drafts, limits.notes);
+  return planFromDrafts(drafts, openPlanNotes(limits.notes, plan), plan.noteRandom);
 }

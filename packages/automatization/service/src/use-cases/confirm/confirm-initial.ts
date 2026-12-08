@@ -1,8 +1,9 @@
-import type {
-  Deposit,
-  PinnedNote,
-  Plan,
-  Step,
+import {
+  withRows,
+  type Deposit,
+  type PinnedNote,
+  type Plan,
+  type Step,
 } from '@arcanetech/privacy-sdk-automatization-plan';
 import { DepositAuthorizationMismatchError } from '../../errors/index.js';
 import { maskedOutputs, sameInvocation } from '../../domain/notes/index.js';
@@ -37,8 +38,9 @@ function copyStep(step: Step, transactionId?: string): Step {
 }
 
 function copyPlan(plan: Plan, initialDepositTransactionId?: string): Plan {
-  return {
-    rows: plan.rows.map((row, index) => {
+  return withRows(
+    plan,
+    plan.rows.map((row, index) => {
       if (row.kind === 'deposit') {
         const transactionId = index === 0 ? initialDepositTransactionId : undefined;
         return { ...row, step: copyStep(row.step, transactionId) };
@@ -49,7 +51,7 @@ function copyPlan(plan: Plan, initialDepositTransactionId?: string): Plan {
         ...(row.transfer === undefined ? {} : { transfer: copyStep(row.transfer) }),
       };
     }),
-  };
+  );
 }
 
 function pinnedOutputCommitments(step: Step): readonly string[] {
@@ -70,19 +72,23 @@ async function proveInitial(
   deposit: Deposit,
   quote: FeeQuote,
   masked: Awaited<ReturnType<typeof maskedOutputs>>,
-  dependencies: ConfirmDependencies,
+  input: { readonly dependencies: ConfirmDependencies; readonly plan: Plan },
 ): Promise<TransactInvocation> {
+  const { dependencies } = input;
   const root = await dependencies.currentRoot.current();
-  const invocation = await dependencies.proofs.prove({
-    step: deposit.step,
-    quote,
-    root,
-    feeNote: masked.feeNote,
-    ...(masked.unspentNote === undefined ? {} : { unspentNote: masked.unspentNote }),
-    publicDeposit: deposit.amount,
-    publicWithdrawal: 0n,
-    recipient: '',
-  });
+  const invocation = await dependencies.proofs.prove(
+    {
+      step: deposit.step,
+      quote,
+      root,
+      feeNote: masked.feeNote,
+      ...(masked.unspentNote === undefined ? {} : { unspentNote: masked.unspentNote }),
+      publicDeposit: deposit.amount,
+      publicWithdrawal: 0n,
+      recipient: '',
+    },
+    input.plan,
+  );
   const expected: TransactInvocation = {
     root,
     pinnedOutputCommitments: pinnedOutputCommitments(deposit.step),
@@ -173,12 +179,10 @@ export async function confirmQuoted(input: {
     input.quote,
     dependencies.freshScalars,
   );
-  const invocation = await proveInitial(
-    input.deposit,
-    input.quote,
-    masked,
+  const invocation = await proveInitial(input.deposit, input.quote, masked, {
     dependencies,
-  );
+    plan: input.plan,
+  });
   if (!sameInvocation(input.authorization.invocation, invocation)) {
     throw new DepositAuthorizationMismatchError();
   }

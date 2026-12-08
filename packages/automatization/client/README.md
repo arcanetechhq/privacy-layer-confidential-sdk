@@ -119,7 +119,7 @@ const saved = await client.confirm(plan, sorobanAuthorization);
 const loaded = await client.read(saved.id);
 ```
 
-`reviseFreeTokens`, `insertDeposit`, `moveDepositAmount`, and `replaceStepInterval` return the next Plan. `initialDepositInvocation` and `depositToSign` return the root and the pinned output commitments to sign. When the service is submitting to a pool, those calls also return the Soroban auth entries to sign, and `authEntries` is present. A missing deposit-to-sign result means nothing is waiting. `authorizeDeposit` sends the signature. The client does not receive a stored authorization.
+`reviseFreeTokens`, `insertDeposit`, `moveDepositAmount`, and `replaceStepInterval` return the next Plan. `initialDepositInvocation` returns the invocation for a draft Plan. It throws `Missing deposit invocation` when no Deposit is due. `depositToSign` returns the invocation for a saved Plan. A missing result means no Deposit is due. Both wait for the proof. Pass `pollIntervalMs` and `pollAttempts` to `createPlanClient` to change the wait from 1000 milliseconds and 180 reads. A failed proof throws the service reason, or `Proof failed` when that reason is empty. The wait throws `Proof generation timed out` when the reads run out. When the service is submitting to a pool, the invocation also includes `authEntries`. `authorizeDeposit` sends the signature. The client does not receive a stored authorization.
 
 ## Sign a Deposit
 

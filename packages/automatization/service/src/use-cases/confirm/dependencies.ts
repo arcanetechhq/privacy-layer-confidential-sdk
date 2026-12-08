@@ -5,6 +5,7 @@ import type {
   FeeQuotes,
   FreshScalars,
   Inspection,
+  NoteDeriver,
   NoteOwnership,
   PoolSubmission,
   Proofs,
@@ -17,6 +18,7 @@ export interface ConfirmDependencies {
   readonly feeQuotes: FeeQuotes;
   readonly proofs: Proofs;
   readonly pool: PoolSubmission;
+  readonly notes: NoteDeriver;
   readonly noteOwnership: NoteOwnership;
   readonly clock: Clock;
   readonly freshScalars: FreshScalars;

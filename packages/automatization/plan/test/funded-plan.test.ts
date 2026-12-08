@@ -9,6 +9,7 @@ const depositNote = {
 
 function fundedPlan(depositAmount: bigint): Plan {
   return {
+    noteRandom: 'draft-random',
     rows: [
       {
         kind: 'deposit',
@@ -59,6 +60,7 @@ function twoDepositPlan(secondDeposit: bigint): Plan {
     pinnedOutputs: [],
   };
   return {
+    noteRandom: 'draft-random',
     rows: [
       {
         kind: 'deposit',

@@ -30,10 +30,15 @@ const SOROBAN_AUTHORIZATION = 'depositor-soroban-authorization';
 const TRANSACTION_ID = 'tx-initial-deposit';
 
 const notes: NoteDeriver = {
-  derive(plaintext) {
+  freshNoteRandom: () => 'draft-random',
+  bind() {
     return {
-      commitment: `commitment-${plaintext.amount}-${plaintext.accumulator}`,
-      nullifierHash: `nullifier-${plaintext.amount}-${plaintext.accumulator}`,
+      derive(plaintext) {
+        return {
+          commitment: `commitment-${plaintext.amount}-${plaintext.accumulator}`,
+          nullifierHash: `nullifier-${plaintext.amount}-${plaintext.accumulator}`,
+        };
+      },
     };
   },
 };
@@ -131,6 +136,7 @@ function confirmingService(): {
         return { ok: true, transactionId: TRANSACTION_ID };
       },
     },
+    notes,
     noteOwnership: {
       isOwnedByServiceScalar: async () => true,
     },
@@ -262,6 +268,7 @@ function withSpentAccumulator(plan: Plan, accumulator: string): Plan {
     throw new Error('expected Bob withdrawal to spend a note from the Initial Deposit');
   }
   return {
+    noteRandom: plan.noteRandom,
     rows: [
       initial,
       {
@@ -330,6 +337,7 @@ it('does not require an empty-accumulator note to be owned by the Service scalar
 
   const saved = await read(id, service.dependencies.store);
   expect(saved).toEqual({
+    noteRandom: plan.noteRandom,
     rows: [
       {
         ...depositAt(plan, 0),

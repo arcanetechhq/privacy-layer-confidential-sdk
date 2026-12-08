@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  withRows,
   type Deposit,
   type Payout,
   type PinnedNote,
@@ -109,17 +110,22 @@ export const knownNotes = new Map<
   ],
 ]);
 export const notes: NoteDeriver = {
-  derive(plaintext) {
-    const derived = knownNotes.get(
-      plaintextKey(plaintext.amount, plaintext.accumulator),
-    );
-    if (!derived) {
-      return {
-        commitment: `commitment-${plaintext.amount}-${plaintext.accumulator}`,
-        nullifierHash: `nullifier-${plaintext.amount}-${plaintext.accumulator}`,
-      };
-    }
-    return derived;
+  freshNoteRandom: () => 'draft-random',
+  bind() {
+    return {
+      derive(plaintext) {
+        const derived = knownNotes.get(
+          plaintextKey(plaintext.amount, plaintext.accumulator),
+        );
+        if (!derived) {
+          return {
+            commitment: `commitment-${plaintext.amount}-${plaintext.accumulator}`,
+            nullifierHash: `nullifier-${plaintext.amount}-${plaintext.accumulator}`,
+          };
+        }
+        return derived;
+      },
+    };
   },
 };
 export const recipients = [
@@ -150,12 +156,10 @@ export function savedPlan(plan: Plan, transactionId: string): Plan {
   if (initial?.kind !== 'deposit') {
     throw new Error('expected an Initial Deposit');
   }
-  return {
-    rows: [
-      { ...initial, step: { ...initial.step, transactionId } },
-      ...plan.rows.slice(1),
-    ],
-  };
+  return withRows(plan, [
+    { ...initial, step: { ...initial.step, transactionId } },
+    ...plan.rows.slice(1),
+  ]);
 }
 export function authorizationFor(plan: Plan): DepositAuthorization {
   const initial = plan.rows[0];
@@ -209,6 +213,7 @@ export function confirmingDependencies(): {
           return { ok: true, transactionId: INITIAL_DEPOSIT_TRANSACTION };
         },
       },
+      notes,
       noteOwnership: {
         isOwnedByServiceScalar: async () => true,
       },

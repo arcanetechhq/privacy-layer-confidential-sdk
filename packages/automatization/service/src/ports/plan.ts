@@ -3,6 +3,7 @@ import type { NotePlaintext } from '@arcanetech/privacy-sdk-automatization-plan'
 export interface Recipient {
   readonly account: string;
   readonly amount: bigint;
+  readonly delivery?: 'public' | 'private';
 }
 
 export interface ComposeInput {
@@ -16,8 +17,13 @@ export interface NoteDerivation {
   readonly nullifierHash: string;
 }
 
+export interface BoundNoteDeriver {
+  derive(plaintext: NotePlaintext, owner?: string): NoteDerivation;
+}
+
 export interface NoteDeriver {
-  derive(plaintext: NotePlaintext): NoteDerivation;
+  freshNoteRandom(): string;
+  bind(noteRandom: string): BoundNoteDeriver;
 }
 
 export interface StepPlace {

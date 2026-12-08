@@ -1,3 +1,4 @@
+export { readPlan, requireNoteRandom, withRows } from './document/index.js';
 export type {
   Deposit,
   DepositInvocation,

@@ -30,6 +30,10 @@ test('the Plan document has no owner scalar', () => {
   expectTypeOf<ExcludedNoteKey>().toEqualTypeOf<never>();
 });
 
+test('a Plan stores its note random', () => {
+  expectTypeOf<Plan['noteRandom']>().toEqualTypeOf<string>();
+});
+
 test('a Step stores Free tokens, an interval, pinned notes, and an optional transaction id', () => {
   expectTypeOf<Step['freeTokens']>().toEqualTypeOf<bigint>();
   expectTypeOf<Step['interval']>().toEqualTypeOf<bigint>();

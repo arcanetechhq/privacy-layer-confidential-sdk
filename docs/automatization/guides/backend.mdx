@@ -78,7 +78,8 @@ export async function createPorts(sdkWasmPath: string, noteSalt: string) {
   const confirm = {
     ...steps,
     serviceScalar,
-    noteOwnership: createDerivedNoteOwnership(notes, serviceScalar),
+    notes,
+    noteOwnership: createDerivedNoteOwnership(serviceScalar),
   };
   return {
     notes,

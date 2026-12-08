@@ -42,9 +42,14 @@ interface Ledger {
 }
 
 export const inMemoryNoteDeriver: NoteDeriver = {
-  derive(plaintext) {
-    const body = `${plaintext.amount.toString()}:${plaintext.accumulator}`;
-    return { commitment: `commitment:${body}`, nullifierHash: `nullifier:${body}` };
+  freshNoteRandom: () => 'in-memory-note-random',
+  bind(noteRandom) {
+    return {
+      derive(plaintext, owner) {
+        const body = `${noteRandom}:${owner ?? ''}:${plaintext.amount.toString()}:${plaintext.accumulator}`;
+        return { commitment: `commitment:${body}`, nullifierHash: `nullifier:${body}` };
+      },
+    };
   },
 };
 

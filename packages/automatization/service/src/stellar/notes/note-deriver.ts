@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { NotePlaintext } from '@arcanetech/privacy-sdk-automatization-plan';
-import { stellarContractAddressToAssetFrDecimals } from '@arcanetech/stellar-privacy-pool-zk-sdk';
-import type { NoteDeriver } from '../../ports/index.js';
+import {
+  decodeStealthAddress,
+  recipientPublicKeysDecimalFromStealthAddress,
+  stellarContractAddressToAssetFrDecimals,
+} from '@arcanetech/stellar-privacy-pool-zk-sdk';
+import type { BoundNoteDeriver, NoteDeriver } from '../../ports/index.js';
 import {
   FR_ORDER,
   babyJubDecimal,
@@ -34,12 +38,17 @@ export interface NoteOpening {
   readonly accumulator: string;
 }
 
+export interface BoundStellarNotes extends BoundNoteDeriver {
+  openPinned(plaintext: NotePlaintext): NoteOpening;
+  openForRecipient(address: string, amount: bigint): NoteOpening;
+}
+
 export interface StellarNoteDeriver extends NoteDeriver {
   readonly asset: FieldPair;
   readonly applicationId: string;
   readonly serviceScalar: string;
   readonly servicePublicKey: FieldPair;
-  openPinned(plaintext: NotePlaintext): NoteOpening;
+  bind(noteRandom: string): BoundStellarNotes;
   openUnspent(amount: bigint, ownerScalar: string): NoteOpening;
   freshEphemeral(): string;
   freshNullifier(): string;
@@ -65,6 +74,10 @@ function saltedMaterial(config: StellarNoteDeriverConfig, label: string): string
   return `${config.serviceSecretSeed}\0${config.noteSalt}\0${label}`;
 }
 
+function scopedLabel(noteRandom: string, label: string): string {
+  return `${noteRandom}:${label}`;
+}
+
 function ownerKey(wasm: NoteWasm, scalar: string): OwnerKey {
   const point = wasm.ecdhEphemeralPublicKeyFromScalarHex(decimalToHex(scalar));
   return {
@@ -80,10 +93,11 @@ function openWithOwner(
   input: { amount: bigint; label: string },
 ): NoteOpening {
   const { wasm, config, asset } = opener;
+  const label = input.label;
   const ephemeralScalar = babyJubDecimal(
-    sha256Hex(saltedMaterial(config, `ephemeral:${input.label}`)),
+    sha256Hex(saltedMaterial(config, `ephemeral:${label}`)),
   );
-  const nullifierDigest = sha256Hex(saltedMaterial(config, `nullifier:${input.label}`));
+  const nullifierDigest = sha256Hex(saltedMaterial(config, `nullifier:${label}`));
   const nullifier = (BigInt(`0x${nullifierDigest}`) % FR_ORDER).toString(10);
   const secret = wasm.poseidon1Decimal(ephemeralScalar);
   const accumulator = '0';
@@ -112,6 +126,96 @@ function openWithOwner(
   };
 }
 
+function openRecipientNote(
+  opener: Opener,
+  address: string,
+  amount: bigint,
+  noteRandom: string,
+): NoteOpening {
+  const decoded = decodeStealthAddress(address);
+  const pub = recipientPublicKeysDecimalFromStealthAddress(address);
+  const { wasm, config, asset } = opener;
+  const label = scopedLabel(noteRandom, `recipient:${address}:${amount.toString()}`);
+  const ephemeralScalar = babyJubDecimal(
+    sha256Hex(saltedMaterial(config, `ephemeral:${label}`)),
+  );
+  const nullifierDigest = sha256Hex(saltedMaterial(config, `nullifier:${label}`));
+  const nullifier = (BigInt(`0x${nullifierDigest}`) % FR_ORDER).toString(10);
+  const secret = wasm.poseidon1Decimal(ephemeralScalar);
+  const commitmentHex = wasm.commitmentChainHexWithAccumulator(
+    amount.toString(),
+    secret,
+    nullifier,
+    pub[0],
+    pub[1],
+    '0',
+    asset[0],
+    asset[1],
+    config.applicationId,
+    '0',
+  );
+  return {
+    commitment: hexToDecimal(commitmentHex),
+    nullifierHash: '0',
+    nullifier,
+    secret,
+    ephemeralScalar,
+    ownerScalar: '0',
+    ownerPub: pub,
+    ownerPubHex: { x: decoded.x, y: decoded.y },
+    accumulator: '0',
+  };
+}
+
+function boundNotes(
+  opener: Opener,
+  service: OwnerKey,
+  noteRandom: string,
+): BoundStellarNotes {
+  const openPinned = (plaintext: NotePlaintext): NoteOpening =>
+    openWithOwner(opener, service, {
+      amount: plaintext.amount,
+      label: scopedLabel(
+        noteRandom,
+        `pinned:${plaintext.amount.toString()}:${plaintext.accumulator}`,
+      ),
+    });
+  const openForRecipient = (address: string, amount: bigint): NoteOpening =>
+    openRecipientNote(opener, address, amount, noteRandom);
+  return {
+    derive(plaintext, owner) {
+      const opened =
+        owner === undefined
+          ? openPinned(plaintext)
+          : openForRecipient(owner, plaintext.amount);
+      return { commitment: opened.commitment, nullifierHash: opened.nullifierHash };
+    },
+    openPinned,
+    openForRecipient,
+  };
+}
+
+function stellarDeriver(opener: Opener, service: OwnerKey): StellarNoteDeriver {
+  return {
+    asset: opener.asset,
+    applicationId: opener.config.applicationId,
+    serviceScalar: service.scalar,
+    servicePublicKey: service.pub,
+    freshNoteRandom: randomField,
+    bind(noteRandom) {
+      return boundNotes(opener, service, noteRandom);
+    },
+    openUnspent(amount, ownerScalar) {
+      return openWithOwner(opener, ownerKey(opener.wasm, ownerScalar), {
+        amount,
+        label: `unspent:${ownerScalar}:${amount.toString()}`,
+      });
+    },
+    freshEphemeral: randomBabyJubScalar,
+    freshNullifier: randomField,
+  };
+}
+
 export async function createStellarNoteDeriver(
   config: StellarNoteDeriverConfig,
 ): Promise<StellarNoteDeriver> {
@@ -128,28 +232,5 @@ export async function createStellarNoteDeriver(
     wasm,
     babyJubDecimal(sha256Hex(`${config.serviceSecretSeed}\0service-owner`)),
   );
-  const openPinned = (plaintext: NotePlaintext): NoteOpening =>
-    openWithOwner(opener, service, {
-      amount: plaintext.amount,
-      label: `pinned:${plaintext.amount.toString()}:${plaintext.accumulator}`,
-    });
-  return {
-    asset: opener.asset,
-    applicationId: config.applicationId,
-    serviceScalar: service.scalar,
-    servicePublicKey: service.pub,
-    derive(plaintext) {
-      const opened = openPinned(plaintext);
-      return { commitment: opened.commitment, nullifierHash: opened.nullifierHash };
-    },
-    openPinned,
-    openUnspent(amount, ownerScalar) {
-      return openWithOwner(opener, ownerKey(wasm, ownerScalar), {
-        amount,
-        label: `unspent:${ownerScalar}:${amount.toString()}`,
-      });
-    },
-    freshEphemeral: randomBabyJubScalar,
-    freshNullifier: randomField,
-  };
+  return stellarDeriver(opener, service);
 }

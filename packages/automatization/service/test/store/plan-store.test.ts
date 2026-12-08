@@ -18,7 +18,7 @@ import {
   type PreparedDeposit,
 } from '../../src/index.js';
 
-const plan: Plan = { rows: [] };
+const plan: Plan = { noteRandom: 'draft-random', rows: [] };
 const authorization: DepositAuthorization = {
   invocation: { root: 'root', pinnedOutputCommitments: ['c1'] },
   sorobanAuthorization: 'signed',
@@ -109,24 +109,33 @@ it('clears every part of the memory store', async () => {
 
 it('owns a note only when the service scalar derives its commitment and nullifier hash', async () => {
   const notes: NoteDeriver = {
-    derive: (plaintext) => ({
-      commitment: `c-${plaintext.amount}`,
-      nullifierHash: `n-${plaintext.amount}`,
+    freshNoteRandom: () => 'draft-random',
+    bind: () => ({
+      derive: (plaintext) => ({
+        commitment: `c-${plaintext.amount}`,
+        nullifierHash: `n-${plaintext.amount}`,
+      }),
     }),
   };
-  const ownership = createDerivedNoteOwnership(notes, 'service-scalar');
+  const ownership = createDerivedNoteOwnership('service-scalar');
+  const planNotes = notes.bind('draft-random');
   const note = {
     plaintext: { amount: 3n, accumulator: '001:x' },
     commitment: 'c-3',
     nullifierHash: 'n-3',
   };
 
-  expect(await ownership.isOwnedByServiceScalar(note, 'service-scalar')).toBe(true);
-  expect(await ownership.isOwnedByServiceScalar(note, 'other-scalar')).toBe(false);
+  expect(
+    await ownership.isOwnedByServiceScalar(note, 'service-scalar', planNotes),
+  ).toBe(true);
+  expect(await ownership.isOwnedByServiceScalar(note, 'other-scalar', planNotes)).toBe(
+    false,
+  );
   expect(
     await ownership.isOwnedByServiceScalar(
       { ...note, commitment: 'c-4' },
       'service-scalar',
+      planNotes,
     ),
   ).toBe(false);
 });

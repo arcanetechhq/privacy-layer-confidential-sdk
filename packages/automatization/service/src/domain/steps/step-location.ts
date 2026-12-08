@@ -1,5 +1,6 @@
 import {
   isExecutedStep,
+  withRows,
   type PinnedNotePresence,
   type Plan,
   type Step,
@@ -44,12 +45,15 @@ export function locateSteps(plan: Plan): LocatedStep[] {
         recipient: row.account,
       });
     }
+    const privateDelivery = row.withdrawal.pinnedOutputs.some(
+      (note) => note.plaintext.accumulator === '',
+    );
     located.push({
       index: located.length,
       place: { rowIndex, role: 'withdrawal' },
       step: row.withdrawal,
       publicDeposit: 0n,
-      publicWithdrawal: row.amount,
+      publicWithdrawal: privateDelivery ? 0n : row.amount,
       recipient: row.account,
     });
   }
@@ -106,8 +110,9 @@ export function planWithTransactionId(
   place: StepPlace,
   transactionId: string,
 ): Plan {
-  return {
-    rows: plan.rows.map((row, rowIndex) => {
+  return withRows(
+    plan,
+    plan.rows.map((row, rowIndex) => {
       if (rowIndex !== place.rowIndex) {
         return row;
       }
@@ -122,5 +127,5 @@ export function planWithTransactionId(
       }
       return row;
     }),
-  };
+  );
 }

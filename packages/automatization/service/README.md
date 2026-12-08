@@ -69,7 +69,7 @@ await submitNextStep(id, { ...ports, store });
 | `@arcanetech/privacy-sdk-automatization-service/stellar` | `createStellarNoteDeriver`, `createSorobanPoolReader`, `createKytFeeQuotes`, `createStellarStepTransactions` (Node.js) |
 | `@arcanetech/privacy-sdk-automatization-service/testing` | `createInMemoryPool`, `inMemoryNoteDeriver` |
 
-`createStellarNoteDeriver` derives notes from your service secret and a note salt. Persist the salt for the life of every Plan you confirm.
+`createStellarNoteDeriver` derives notes from your service secret, a note salt, and the Plan's `noteRandom`. Persist the salt for the life of every Plan you confirm. `compose` stores a new `noteRandom` on each Plan. Call `bind` with that value before you derive a note.
 
 ## Related docs
 

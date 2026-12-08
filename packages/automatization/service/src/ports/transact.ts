@@ -1,5 +1,6 @@
 import type {
   DepositInvocation,
+  Plan,
   Step,
 } from '@arcanetech/privacy-sdk-automatization-plan';
 import type { UnspentNoteShape } from './notes.js';
@@ -24,7 +25,7 @@ export interface ProofRequest {
 }
 
 export interface Proofs {
-  prove(input: ProofRequest): Promise<TransactInvocation>;
+  prove(input: ProofRequest, plan: Plan): Promise<TransactInvocation>;
 }
 
 export type InspectDecision = 'accept' | 'refuse';

@@ -28,6 +28,7 @@ const afterTransfer = {
 };
 
 const plan: Plan = {
+  noteRandom: 'draft-random',
   rows: [
     {
       kind: 'deposit',
@@ -92,7 +93,7 @@ const blocked = isBlockedStep(payout.transfer, presence);
 
 ## What the document stores
 
-Each pinned note stores its plaintext, commitment, and nullifier hash. The plaintext stores the amount and the accumulator. It does not store an owner scalar.
+Each pinned note stores its plaintext, commitment, and nullifier hash. The plaintext stores the amount and the accumulator. It does not store an owner scalar. A Plan stores `noteRandom`. The service mixes that value into every note the Plan creates, so another Plan with the same recipients and amounts gets different commitments. A Plan without `noteRandom` is refused when it is read.
 
 Each Step stores its Free tokens and its interval. Each Payout stores its account and its public amount. A Step stores `transactionId` after it is submitted. Omit `transactionId` until then.
 

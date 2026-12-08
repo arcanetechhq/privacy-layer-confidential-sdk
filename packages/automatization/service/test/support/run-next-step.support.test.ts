@@ -21,10 +21,15 @@ export const SOROBAN_AUTHORIZATION = 'depositor-soroban-authorization';
 export const INITIAL_TRANSACTION = 'tx-initial-deposit';
 export const TRANSFER_TRANSACTION = 'tx-bob-transfer';
 export const notes: NoteDeriver = {
-  derive(plaintext) {
+  freshNoteRandom: () => 'draft-random',
+  bind() {
     return {
-      commitment: `commitment-${plaintext.amount}-${plaintext.accumulator}`,
-      nullifierHash: `nullifier-${plaintext.amount}-${plaintext.accumulator}`,
+      derive(plaintext) {
+        return {
+          commitment: `commitment-${plaintext.amount}-${plaintext.accumulator}`,
+          nullifierHash: `nullifier-${plaintext.amount}-${plaintext.accumulator}`,
+        };
+      },
     };
   },
 };
@@ -206,6 +211,7 @@ export function harness() {
         return scalar;
       },
     },
+    notes,
     noteOwnership: { isOwnedByServiceScalar: async () => true },
     store: createMemoryPlanStore(),
   };
