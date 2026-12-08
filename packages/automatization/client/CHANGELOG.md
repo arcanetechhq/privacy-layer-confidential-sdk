@@ -1,5 +1,16 @@
 # @arcanetech/privacy-sdk-automatization-client
 
+## 0.1.0
+
+### Minor Changes
+
+- 3aa88ee: Give every drafted Plan its own note random so identical recipients and amounts do not share pinned commitments. Deposit signing waits on the service job, and pool submission still restores archived contract code.
+
+### Patch Changes
+
+- Updated dependencies [3aa88ee]
+  - @arcanetech/privacy-sdk-automatization-plan@0.1.0
+
 ## 0.0.1
 
 ### Patch Changes
