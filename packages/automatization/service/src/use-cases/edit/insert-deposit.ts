@@ -1,5 +1,6 @@
 import type { Plan } from '@arcanetech/privacy-sdk-automatization-plan';
 import { draftsFromPlan, planFromDrafts } from '../../domain/drafts/index.js';
+import { openPlanNotes } from '../../domain/notes/index.js';
 import type { NoteDeriver } from '../../ports/index.js';
 
 export function insertDeposit(
@@ -21,5 +22,5 @@ export function insertDeposit(
     freeTokens: limits.freeTokenFloor,
     interval: limits.standardInterval,
   });
-  return planFromDrafts(drafts, limits.notes);
+  return planFromDrafts(drafts, openPlanNotes(limits.notes, plan), plan.noteRandom);
 }

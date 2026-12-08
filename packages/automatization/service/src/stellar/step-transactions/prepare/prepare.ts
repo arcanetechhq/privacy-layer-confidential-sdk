@@ -11,6 +11,7 @@ import {
   type StellarKytAccess,
   type StellarServiceNetwork,
 } from '../../kyt/index.js';
+import type { BoundStellarNotes } from '../../notes/index.js';
 import type { SorobanPoolReader } from '../../pool/index.js';
 import type { FieldPair } from '../../shared/index.js';
 import { assertBalance, assertPinnedSignals, withdrawAddress } from './checks.js';
@@ -61,9 +62,26 @@ interface StepSlots {
   readonly deposits: DepositSlot[];
 }
 
+function withdrawsFor(input: {
+  context: PrepareContext;
+  planNotes: BoundStellarNotes;
+  request: ProofRequest;
+  leaves: readonly string[];
+  root: string;
+}): WithdrawSlot[] {
+  const { pinnedInputs, pinnedOutputs } = input.request.step;
+  return pinnedInputWithdraws(input.context, input.planNotes, {
+    inputs: pinnedInputs,
+    outputCount: pinnedOutputs.length,
+    leaves: input.leaves,
+    root: input.root,
+  });
+}
+
 async function stepSlots(
   context: PrepareContext,
   request: ProofRequest,
+  planNotes: BoundStellarNotes,
 ): Promise<StepSlots> {
   const { pinnedInputs, pinnedOutputs } = request.step;
   const leaves = pinnedInputs.length === 0 ? [] : await context.reader.readLeaves();
@@ -71,13 +89,17 @@ async function stepSlots(
   if (BigInt(root) !== BigInt(request.root)) {
     throw new PoolRootChangedError();
   }
-  const withdraws = pinnedInputWithdraws(context, {
-    inputs: pinnedInputs,
-    outputCount: pinnedOutputs.length,
-    leaves,
-    root,
-  });
-  const deposits: DepositSlot[] = pinnedOutputDeposits(context, pinnedOutputs);
+  const withdraws = withdrawsFor({ context, planNotes, request, leaves, root });
+  const recipient =
+    request.publicWithdrawal === 0n && request.recipient.startsWith('stpl1')
+      ? request.recipient
+      : undefined;
+  const deposits: DepositSlot[] = pinnedOutputDeposits(
+    context,
+    planNotes,
+    pinnedOutputs,
+    recipient,
+  );
   if (request.feeNote.amount > 0n) {
     deposits.push(
       feeDeposit(context, request.feeNote.collector, request.feeNote.amount),
@@ -163,8 +185,9 @@ export async function prepareStep(
   context: PrepareContext,
   request: ProofRequest,
   from: string,
+  planNotes: BoundStellarNotes,
 ): Promise<PreparedStep> {
-  const slots = await stepSlots(context, request);
+  const slots = await stepSlots(context, request, planNotes);
   assertBalance({
     publicDeposit: request.publicDeposit,
     publicWithdrawal: request.publicWithdrawal,

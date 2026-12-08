@@ -1,6 +1,1 @@
-export {
-  signedEntries,
-  signerOf,
-  walletPreimage,
-  withWalletSignature,
-} from './auth-entries.js';
+export { signerOf, walletPreimage } from './auth-entries.js';

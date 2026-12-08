@@ -11,6 +11,7 @@ export interface PayoutDraft {
   kind: 'payout';
   account: string;
   amount: bigint;
+  delivery: 'public' | 'private';
   transferFreeTokens: bigint;
   transferInterval: bigint;
   withdrawalFreeTokens: bigint;
@@ -32,6 +33,7 @@ export interface ExitDraft {
   readonly account: string;
   readonly payoutAmount: bigint;
   readonly noteAmount: bigint;
+  readonly delivery: 'public' | 'private';
   readonly withdrawalFreeTokens: bigint;
   readonly withdrawalInterval: bigint;
   readonly transferFreeTokens: bigint;
@@ -45,7 +47,7 @@ export interface SegmentDraft {
 }
 
 export interface CreatorBuild {
-  readonly kind: 'deposit' | 'transfer';
+  readonly kind: 'deposit' | 'transfer' | 'private';
   readonly draftIndex: number;
   readonly freeTokens: bigint;
   readonly interval: bigint;
@@ -77,6 +79,7 @@ export function segmentsOf(drafts: readonly RowDraft[]): SegmentDraft[] {
           account: row.account,
           payoutAmount: row.amount,
           noteAmount: row.amount + row.withdrawalFreeTokens,
+          delivery: row.delivery,
           withdrawalFreeTokens: row.withdrawalFreeTokens,
           withdrawalInterval: row.withdrawalInterval,
           transferFreeTokens: row.transferFreeTokens,
@@ -118,6 +121,11 @@ export function draftsFromPlan(plan: Plan): RowDraft[] {
       kind: 'payout',
       account: row.account,
       amount: row.amount,
+      delivery: row.withdrawal.pinnedOutputs.some(
+        (note) => note.plaintext.accumulator === '',
+      )
+        ? 'private'
+        : 'public',
       transferFreeTokens: row.transfer?.freeTokens ?? row.withdrawal.freeTokens,
       transferInterval: row.transfer?.interval ?? row.withdrawal.interval,
       withdrawalFreeTokens: row.withdrawal.freeTokens,

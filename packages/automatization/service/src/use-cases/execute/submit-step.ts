@@ -86,22 +86,26 @@ export async function proveCandidate(
   candidate: LocatedStep,
   quote: FeeQuote,
   dependencies: Pick<StepPorts, 'freshScalars' | 'currentRoot' | 'proofs'>,
+  plan: Plan,
 ): Promise<{
   readonly invocation: TransactInvocation;
   readonly unspentNote?: UnspentNoteShape;
 }> {
   const masked = await maskedOutputs(candidate.step, quote, dependencies.freshScalars);
   const root = await dependencies.currentRoot.current();
-  const invocation = await dependencies.proofs.prove({
-    step: candidate.step,
-    quote,
-    root,
-    feeNote: masked.feeNote,
-    ...(masked.unspentNote === undefined ? {} : { unspentNote: masked.unspentNote }),
-    publicDeposit: candidate.publicDeposit,
-    publicWithdrawal: candidate.publicWithdrawal,
-    recipient: candidate.recipient,
-  });
+  const invocation = await dependencies.proofs.prove(
+    {
+      step: candidate.step,
+      quote,
+      root,
+      feeNote: masked.feeNote,
+      ...(masked.unspentNote === undefined ? {} : { unspentNote: masked.unspentNote }),
+      publicDeposit: candidate.publicDeposit,
+      publicWithdrawal: candidate.publicWithdrawal,
+      recipient: candidate.recipient,
+    },
+    plan,
+  );
   if (masked.unspentNote === undefined) {
     return { invocation };
   }
@@ -189,7 +193,12 @@ async function submitTransfer(input: {
   quote: FeeQuote;
   dependencies: StepDependencies;
 }): Promise<void> {
-  const proved = await proveCandidate(input.candidate, input.quote, input.dependencies);
+  const proved = await proveCandidate(
+    input.candidate,
+    input.quote,
+    input.dependencies,
+    input.plan,
+  );
   if ((await input.dependencies.inspection.inspect(proved.invocation)) === 'refuse') {
     return;
   }

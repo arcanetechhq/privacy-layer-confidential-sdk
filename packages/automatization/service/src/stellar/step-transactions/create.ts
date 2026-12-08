@@ -1,3 +1,7 @@
+import {
+  requireNoteRandom,
+  type Plan,
+} from '@arcanetech/privacy-sdk-automatization-plan';
 import { PrivacyPoolSDK } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { Keypair } from '@stellar/stellar-sdk';
 import type {
@@ -13,7 +17,7 @@ import type { StellarKytAccess, StellarServiceNetwork } from '../kyt/index.js';
 import type { StellarNoteDeriver } from '../notes/index.js';
 import type { SorobanPoolReader } from '../pool/index.js';
 import { randomBabyJubScalar, sorobanServer } from '../shared/index.js';
-import { signedEntries } from './auth/index.js';
+import { signedEntries } from './signed-entries.js';
 import {
   PoolRootChangedError,
   auditPoint,
@@ -26,7 +30,7 @@ import {
   type NoteOwners,
   type PrepareContext,
 } from './prepare/index.js';
-import { submitPacked } from './submit/index.js';
+import { submitPreparedStep, type SubmitOutcome } from './submit/index.js';
 
 export interface StellarStepTransactionsConfig {
   readonly network: StellarServiceNetwork;
@@ -54,13 +58,14 @@ export interface StellarStepTransactions {
 interface Session {
   readonly config: StellarStepTransactionsConfig;
   readonly signer: Keypair;
+  readonly server: ReturnType<typeof sorobanServer>;
   readonly cache: ReturnType<typeof createPreparedCache>;
   readonly context: () => Promise<PrepareContext>;
   depositor: string;
   sticky: string | undefined;
 }
 
-function lazyContext(config: StellarStepTransactionsConfig, serviceAccount: string) {
+function openContext(config: StellarStepTransactionsConfig, serviceAccount: string) {
   let pending: Promise<PrepareContext> | undefined;
   const server = sorobanServer(config.network.rpcUrl);
   const build = async (): Promise<PrepareContext> => {
@@ -86,34 +91,48 @@ function lazyContext(config: StellarStepTransactionsConfig, serviceAccount: stri
         : { ensureNoteOwners: config.ensureNoteOwners }),
     };
   };
-  return () => (pending ??= build());
+  return { server, read: () => (pending ??= build()) };
 }
 
 async function prove(
   session: Session,
   request: ProofRequest,
+  plan: Plan,
 ): Promise<TransactInvocation> {
   const invocation = invocationOf(request);
   const from =
     request.publicDeposit > 0n ? session.depositor : session.signer.publicKey();
   const key = proofKey(request, from);
-  if (session.cache.byProofKey(key) !== undefined) {
+  const cached = session.cache.byProofKey(key);
+  if (cached !== undefined && !cached.prepared.refused) {
     return invocation;
   }
-  const entry = { key, invocationKey: invocationKey(invocation) };
+  if (cached !== undefined) {
+    session.cache.drop(cached);
+  }
+  if (from.length === 0) {
+    throw new Error('A Deposit needs the depositor account');
+  }
   try {
-    if (from.length === 0) {
-      throw new Error('A Deposit needs the depositor account');
+    const prepared = await prepareStep(
+      await session.context(),
+      request,
+      from,
+      session.config.notes.bind(requireNoteRandom(plan.noteRandom)),
+    );
+    if (prepared.refused) {
+      throw new Error(prepared.reason);
     }
-    const prepared = await prepareStep(await session.context(), request, from);
-    session.cache.remember({ ...entry, prepared });
+    session.cache.remember({
+      key,
+      invocationKey: invocationKey(invocation),
+      prepared,
+    });
   } catch (error) {
     if (error instanceof PoolRootChangedError) {
       session.config.reader.forget();
-      throw error;
     }
-    const reason = error instanceof Error ? error.message : 'Proof failed';
-    session.cache.remember({ ...entry, prepared: { refused: true, reason } });
+    throw error;
   }
   return invocation;
 }
@@ -156,9 +175,9 @@ function pool(session: Session): PoolSubmission {
       if (signed === undefined) {
         return { ok: false };
       }
-      const outcome = await submitPacked(
+      const outcome: SubmitOutcome = await submitPreparedStep(
         {
-          server: sorobanServer(session.config.network.rpcUrl),
+          server: session.server,
           networkPassphrase: session.config.network.networkPassphrase,
           signer: session.signer,
         },
@@ -182,17 +201,19 @@ export function createStellarStepTransactions(
   config: StellarStepTransactionsConfig,
 ): StellarStepTransactions {
   const signer = Keypair.fromSecret(config.serviceSecret);
+  const opened = openContext(config, signer.publicKey());
   const session: Session = {
     config,
     signer,
+    server: opened.server,
     cache: createPreparedCache(),
-    context: lazyContext(config, signer.publicKey()),
+    context: opened.read,
     depositor: '',
     sticky: undefined,
   };
   return {
     serviceAccount: signer.publicKey(),
-    proofs: { prove: (request) => prove(session, request) },
+    proofs: { prove: (request, plan) => prove(session, request, plan) },
     inspection: {
       inspect: (invocation) =>
         Promise.resolve(

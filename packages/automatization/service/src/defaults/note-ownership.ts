@@ -1,11 +1,8 @@
-import type { NoteDeriver, NoteOwnership } from '../ports/index.js';
+import type { BoundNoteDeriver, NoteOwnership } from '../ports/index.js';
 
-export function createDerivedNoteOwnership(
-  notes: NoteDeriver,
-  serviceScalar: string,
-): NoteOwnership {
+export function createDerivedNoteOwnership(serviceScalar: string): NoteOwnership {
   return {
-    isOwnedByServiceScalar(note, scalar) {
+    isOwnedByServiceScalar(note, scalar, notes: BoundNoteDeriver) {
       if (scalar !== serviceScalar) {
         return Promise.resolve(false);
       }

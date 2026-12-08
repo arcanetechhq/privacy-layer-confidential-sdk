@@ -26,14 +26,20 @@ function step(
 describe('Underfunded Step', () => {
   it('is underfunded when pinned outputs and Free tokens exceed its Deposit', () => {
     const deposit = step(4n, 0n, [note(7n, 'out')]);
-    const plan: Plan = { rows: [{ kind: 'deposit', amount: 10n, step: deposit }] };
+    const plan: Plan = {
+      noteRandom: 'draft-random',
+      rows: [{ kind: 'deposit', amount: 10n, step: deposit }],
+    };
 
     expect(underfundedSteps(plan)).toEqual([deposit]);
   });
 
   it('is not underfunded when pinned outputs and Free tokens equal the Deposit', () => {
     const deposit = step(3n, 0n, [note(7n, 'out')]);
-    const plan: Plan = { rows: [{ kind: 'deposit', amount: 10n, step: deposit }] };
+    const plan: Plan = {
+      noteRandom: 'draft-random',
+      rows: [{ kind: 'deposit', amount: 10n, step: deposit }],
+    };
 
     expect(underfundedSteps(plan)).toEqual([]);
   });
@@ -44,6 +50,7 @@ describe('Underfunded Step', () => {
     const transfer = step(0n, 1n, [note(6n, 'more')], [left]);
     const withdrawal = step(0n, 2n, []);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         { kind: 'deposit', amount: 5n, step: deposit },
         {
@@ -65,6 +72,7 @@ describe('Underfunded Step', () => {
     const transfer = step(0n, 1n, [note(1n, 'note-c')], [noteA]);
     const withdrawal = step(0n, 2n, [note(4n, 'note-d')]);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         { kind: 'deposit', amount: 13n, step: deposit },
         {
@@ -85,6 +93,7 @@ describe('Underfunded Step', () => {
     const deposit = step(0n, 0n, [noteA, note(10n, 'note-b')]);
     const transfer = step(0n, 1n, [note(9n, 'out')], [noteA]);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         { kind: 'deposit', amount: 15n, step: deposit },
         {
@@ -105,6 +114,7 @@ describe('Underfunded Step', () => {
     const deposit = step(0n, 0n, [created]);
     const transfer = step(0n, 1n, [note(9n, 'out')], [note(100n, 'real')]);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         { kind: 'deposit', amount: 5n, step: deposit },
         {
@@ -124,6 +134,7 @@ describe('Underfunded Step', () => {
     const deposit = step(0n, 0n, [note(5n, 'real')]);
     const transfer = step(0n, 1n, [note(9n, 'out')], [note(100n, 'imaginary')]);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         { kind: 'deposit', amount: 5n, step: deposit },
         {
@@ -141,7 +152,10 @@ describe('Underfunded Step', () => {
 
   it('sums every pinned output', () => {
     const deposit = step(1n, 0n, [note(4n, 'one'), note(6n, 'two')]);
-    const plan: Plan = { rows: [{ kind: 'deposit', amount: 10n, step: deposit }] };
+    const plan: Plan = {
+      noteRandom: 'draft-random',
+      rows: [{ kind: 'deposit', amount: 10n, step: deposit }],
+    };
 
     expect(underfundedSteps(plan)).toEqual([deposit]);
   });
@@ -153,6 +167,7 @@ describe('Underfunded Step', () => {
     const transfer = step(0n, 1n, [moved], [left]);
     const withdrawal = step(0n, 2n, [], [moved]);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         { kind: 'deposit', amount: 10n, step: deposit },
         {
@@ -172,6 +187,7 @@ describe('Underfunded Step', () => {
     const deposit = step(6n, 0n, []);
     const transfer = step(1n, 1n, []);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         { kind: 'deposit', amount: 5n, step: deposit },
         {

@@ -9,32 +9,11 @@ import {
 } from '@stellar/stellar-sdk';
 import { delay } from '../../shared/index.js';
 import type { PackedTransaction } from '../prepare/index.js';
-import type { SubmitContext, SubmitOutcome } from './submit.js';
+import { rejectionDetail } from './inclusion-report.js';
+import { INCLUSION_FEE, type SubmitContext, type SubmitOutcome } from './outcome.js';
 
 const CONFIRMATION_TIMEOUT_MS = 90_000;
 const CONFIRMATION_POLL_MS = 1000;
-const INCLUSION_FEE = '10000000';
-
-export function jsonText(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    typeof item === 'bigint' ? item.toString() : item,
-  );
-}
-
-export function rejectionDetail(sent: rpc.Api.SendTransactionResponse): string {
-  const result = sent.errorResult?.toXdr('base64') ?? sent.status;
-  try {
-    const events = rpc.inspectDiagnosticEvents(sent).map((event) => {
-      const topics = event.topics.map(String).join('/');
-      const data = typeof event.data === 'string' ? event.data : jsonText(event.data);
-      return `${topics}: ${data}`;
-    });
-    return [result, ...events].join(' | ');
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'unknown diagnostic';
-    return `${result} | diagnostic events unreadable: ${message}`;
-  }
-}
 
 export async function waitForOutcome(
   server: rpc.Server,

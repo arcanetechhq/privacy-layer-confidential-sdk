@@ -12,6 +12,7 @@ import {
 } from '../src/index.js';
 
 const plan: Plan = {
+  noteRandom: 'draft-random',
   rows: [
     {
       kind: 'deposit',
@@ -42,6 +43,7 @@ it('sends decimal amounts and reads a Plan back as bigint', async () => {
       }
       return Response.json(
         {
+          noteRandom: 'draft-random',
           rows: [
             {
               kind: 'deposit',
@@ -64,12 +66,144 @@ it('sends decimal amounts and reads a Plan back as bigint', async () => {
   );
 
   const client = createPlanClient({ baseUrl: 'http://automation.test' });
-  const composed = await client.compose([{ account: 'bob-account', amount: 30n }]);
+  const composed = await client.compose([
+    { account: 'bob-account', amount: 30n },
+    { account: 'stpl1carol', amount: 20n, delivery: 'private' },
+  ]);
 
-  expect(bodies[0]).toEqual({ recipients: [{ account: 'bob-account', amount: '30' }] });
+  expect(bodies[0]).toEqual({
+    recipients: [
+      { account: 'bob-account', amount: '30' },
+      { account: 'stpl1carol', amount: '20', delivery: 'private' },
+    ],
+  });
   expect(composed.rows[0]).toMatchObject({ kind: 'deposit', amount: 10n });
   vi.unstubAllGlobals();
 });
+
+it('returns the invocation when the draft deposit is ready', async () => {
+  stubReads([
+    { id: 'job-1', status: 'pending' },
+    {
+      id: 'job-1',
+      status: 'ready',
+      root: 'root',
+      pinnedOutputCommitments: ['commitment-remainder'],
+      authEntries: ['auth-entry'],
+    },
+  ]);
+  const client = createPlanClient({
+    baseUrl: 'http://automation.test',
+    pollIntervalMs: 0,
+  });
+  const invocation = await client.initialDepositInvocation(plan);
+  expect(invocation).toMatchObject({
+    root: 'root',
+    pinnedOutputCommitments: ['commitment-remainder'],
+    authEntries: ['auth-entry'],
+  });
+  vi.unstubAllGlobals();
+});
+
+it('throws when a draft deposit has no invocation', async () => {
+  stubReads([{ id: 'job-1', status: 'empty' }]);
+  const client = createPlanClient({
+    baseUrl: 'http://automation.test',
+    pollIntervalMs: 0,
+  });
+  await expect(client.initialDepositInvocation(plan)).rejects.toThrow(
+    'Missing deposit invocation',
+  );
+  vi.unstubAllGlobals();
+});
+
+it('returns undefined when a saved plan has no deposit due', async () => {
+  stubReads([{ id: 'job-1', status: 'empty' }]);
+  const client = createPlanClient({
+    baseUrl: 'http://automation.test',
+    pollIntervalMs: 0,
+  });
+  await expect(client.depositToSign('plan-1')).resolves.toBeUndefined();
+  vi.unstubAllGlobals();
+});
+
+it('throws the proof failure reason', async () => {
+  stubReads([{ id: 'job-1', status: 'failed', reason: 'kyt refused' }]);
+  const client = createPlanClient({
+    baseUrl: 'http://automation.test',
+    pollIntervalMs: 0,
+  });
+  await expect(client.depositToSign('plan-1')).rejects.toThrow('kyt refused');
+  vi.unstubAllGlobals();
+});
+
+it('throws Proof failed when the proof failure has no reason', async () => {
+  stubReads([{ id: 'job-1', status: 'failed' }]);
+  const client = createPlanClient({
+    baseUrl: 'http://automation.test',
+    pollIntervalMs: 0,
+  });
+  await expect(client.depositToSign('plan-1')).rejects.toThrow('Proof failed');
+  vi.unstubAllGlobals();
+});
+
+it('throws when the configured reads run out', async () => {
+  const seen = stubReads([{ id: 'job-1', status: 'pending' }]);
+  const client = createPlanClient({
+    baseUrl: 'http://automation.test',
+    pollIntervalMs: 0,
+    pollAttempts: 2,
+  });
+  await expect(client.depositToSign('plan-1')).rejects.toThrow(
+    'Proof generation timed out',
+  );
+  expect(seen.reads).toBe(2);
+  vi.unstubAllGlobals();
+});
+
+it('rejects a poll setting before a request', () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  expect(() =>
+    createPlanClient({ baseUrl: 'http://automation.test', pollIntervalMs: -1 }),
+  ).toThrow(TypeError);
+  expect(() =>
+    createPlanClient({
+      baseUrl: 'http://automation.test',
+      pollIntervalMs: Number.NaN,
+    }),
+  ).toThrow(TypeError);
+  expect(() =>
+    createPlanClient({
+      baseUrl: 'http://automation.test',
+      pollIntervalMs: Number.POSITIVE_INFINITY,
+    }),
+  ).toThrow(TypeError);
+  expect(() =>
+    createPlanClient({ baseUrl: 'http://automation.test', pollAttempts: 0 }),
+  ).toThrow(TypeError);
+  expect(() =>
+    createPlanClient({ baseUrl: 'http://automation.test', pollAttempts: 1.5 }),
+  ).toThrow(TypeError);
+  expect(fetchMock).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+function stubReads(reads: readonly unknown[]): { reads: number } {
+  const seen = { reads: 0 };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return Response.json({ id: 'job-1', status: 'pending' }, { status: 202 });
+      }
+      const body = reads[Math.min(seen.reads, reads.length - 1)];
+      seen.reads += 1;
+      return Response.json(body);
+    }),
+  );
+  return seen;
+}
 
 it('treats a missing deposit signature as not waiting', async () => {
   const pool: PoolView = {

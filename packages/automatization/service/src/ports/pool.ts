@@ -2,6 +2,7 @@ import type {
   PinnedNote,
   PinnedNotePresence,
 } from '@arcanetech/privacy-sdk-automatization-plan';
+import type { BoundNoteDeriver } from './plan.js';
 import type { DepositAuthorization, TransactInvocation } from './transact.js';
 
 export interface CurrentRoot {
@@ -28,5 +29,9 @@ export interface PoolSubmission {
 }
 
 export interface NoteOwnership {
-  isOwnedByServiceScalar(note: PinnedNote, serviceScalar: string): Promise<boolean>;
+  isOwnedByServiceScalar(
+    note: PinnedNote,
+    serviceScalar: string,
+    notes: BoundNoteDeriver,
+  ): Promise<boolean>;
 }

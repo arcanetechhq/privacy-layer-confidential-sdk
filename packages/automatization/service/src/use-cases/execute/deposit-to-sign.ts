@@ -27,18 +27,28 @@ export type DepositToSignDependencies = Pick<
   readonly store: Pick<PlanDocuments, 'read'>;
 };
 
+interface DueDeposit {
+  readonly plan: Plan;
+  readonly candidate: LocatedStep;
+}
+
+function dueFrom(plan: Plan, candidate: LocatedStep): DueDeposit {
+  return { plan, candidate };
+}
+
 async function dueDeposit(
   plan: Plan | string,
   dependencies: DepositToSignDependencies,
-): Promise<LocatedStep> {
+): Promise<DueDeposit> {
   if (typeof plan !== 'string') {
     const initial = locateSteps(plan)[0];
     if (initial?.place.role !== 'deposit') {
       throw new DepositStepNotDueError();
     }
-    return initial;
+    return dueFrom(plan, initial);
   }
-  const located = locateSteps(await dependencies.store.read(plan));
+  const stored = await dependencies.store.read(plan);
+  const located = locateSteps(stored);
   const candidate = earliestOpenStep(located, await dependencies.presence.report());
   if (
     candidate === undefined ||
@@ -47,14 +57,15 @@ async function dueDeposit(
   ) {
     throw new DepositStepNotDueError();
   }
-  return candidate;
+  return dueFrom(stored, candidate);
 }
 
 export async function depositToSign(
   plan: Plan | string,
   dependencies: DepositToSignDependencies,
 ): Promise<DepositToSign> {
-  const candidate = await dueDeposit(plan, dependencies);
+  const due = await dueDeposit(plan, dependencies);
+  const candidate = due.candidate;
   const quote = await dependencies.feeQuotes.quote(
     quoteRequest(candidate.step, candidate.publicDeposit, candidate.publicWithdrawal),
   );
@@ -63,7 +74,7 @@ export async function depositToSign(
       `Fee quote ${quote.amount.toString()} exceeds this Step's Free tokens ${candidate.step.freeTokens.toString()}`,
     );
   }
-  const { invocation } = await proveCandidate(candidate, quote, dependencies);
+  const { invocation } = await proveCandidate(candidate, quote, dependencies, due.plan);
   if ((await dependencies.inspection.inspect(invocation)) === 'refuse') {
     await dependencies.depositSigning.authEntries(invocation);
     throw new DepositRefusedError();

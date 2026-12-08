@@ -72,7 +72,7 @@ export async function authorizeDeposit(
   if (quote === undefined) {
     return;
   }
-  const proved = await proveCandidate(candidate, quote, dependencies);
+  const proved = await proveCandidate(candidate, quote, dependencies, plan);
   const expected = await expectedInvocation(candidate, dependencies);
   if (
     !sameInvocation(proved.invocation, expected) ||

@@ -63,6 +63,7 @@ export type {
   FreshScalars,
   InitialQuotes,
   Inspection,
+  BoundNoteDeriver,
   NoteDerivation,
   NoteDeriver,
   NoteOwnership,

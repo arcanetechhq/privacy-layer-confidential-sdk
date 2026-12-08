@@ -1,4 +1,9 @@
-import type { Plan, Row, Step } from '@arcanetech/privacy-sdk-automatization-plan';
+import {
+  withRows,
+  type Plan,
+  type Row,
+  type Step,
+} from '@arcanetech/privacy-sdk-automatization-plan';
 import { InitialDepositIntervalError } from '../../errors/index.js';
 import { selectRole } from '../../domain/steps/index.js';
 import type { StepPlace } from '../../ports/index.js';
@@ -55,11 +60,12 @@ export function replaceStepInterval(
   if (!row) {
     throw new Error('No Row at that index');
   }
-  return {
-    rows: plan.rows.map((current, index) =>
+  return withRows(
+    plan,
+    plan.rows.map((current, index) =>
       index === place.rowIndex
         ? replaceRowInterval(current, place.role, interval)
         : current,
     ),
-  };
+  );
 }

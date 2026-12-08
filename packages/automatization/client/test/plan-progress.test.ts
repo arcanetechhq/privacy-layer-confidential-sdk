@@ -45,6 +45,7 @@ const emptyReport = presence([], []);
 describe('Plan progress', () => {
   it('shows which Stellar account receives which public amount', () => {
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         {
           kind: 'payout',
@@ -86,6 +87,7 @@ describe('Plan progress', () => {
       7n,
     );
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         {
           kind: 'deposit',
@@ -134,6 +136,7 @@ describe('Executed and blocked Steps', () => {
     const outputC = pinned('commitment-c', 'nullifier-c', 3n);
     const outputD = pinned('commitment-d', 'nullifier-d', 4n);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         {
           kind: 'payout',
@@ -171,6 +174,7 @@ describe('Executed and blocked Steps', () => {
   it('marks a Step with no pinned inputs executed when every pinned output commitment is present', () => {
     const remainder = pinned('commitment-remainder', 'nullifier-remainder', 8n);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         {
           kind: 'deposit',
@@ -199,6 +203,7 @@ describe('Executed and blocked Steps', () => {
     const inputB = pinned('commitment-b', 'nullifier-b', 5n);
     const outputC = pinned('commitment-c', 'nullifier-c', 7n);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         {
           kind: 'payout',
@@ -225,6 +230,7 @@ describe('Executed and blocked Steps', () => {
     const inputA = pinned('commitment-a', 'nullifier-a', 4n);
     const outputC = pinned('commitment-c', 'nullifier-c', 3n);
     const plan: Plan = {
+      noteRandom: 'draft-random',
       rows: [
         {
           kind: 'deposit',

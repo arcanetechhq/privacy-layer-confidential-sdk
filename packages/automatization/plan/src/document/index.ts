@@ -1,3 +1,4 @@
+export { readPlan, requireNoteRandom, withRows } from './document.js';
 export type {
   Deposit,
   NotePlaintext,

@@ -2,14 +2,17 @@ import { expectTypeOf, expect, it } from 'vitest';
 import {
   isFundedPlan,
   underfundedSteps,
+  type Plan,
 } from '@arcanetech/privacy-sdk-automatization-plan';
 import {
   compose,
   FreeTokensBelowFloorError,
   InitialDepositIntervalError,
   insertDeposit,
+  locateSteps,
   replaceStepInterval,
   reviseFreeTokens,
+  type NoteDeriver,
 } from '../../src/index.js';
 import {
   notes,
@@ -218,4 +221,126 @@ it('raises the nearest Deposit before a Step and leaves the earlier Deposit unch
   expect(payoutAt(revised, 3).amount).toBe(20n);
   expect(payoutAt(revised, 1).amount).toBe(30n);
   expect(depositAt(plan, 2).amount).toBe(2n);
+});
+
+it('pays a private recipient from a Remainder and does not spend the note', () => {
+  const plan = compose(
+    {
+      recipients: [{ account: 'stpl1bob', amount: 30n, delivery: 'private' }],
+      freeTokenFloor: 2n,
+      standardInterval: 7n,
+    },
+    notes,
+  );
+  const deposit = depositAt(plan, 0);
+  const payout = payoutAt(plan, 1);
+  const note = {
+    plaintext: { amount: 30n, accumulator: '' },
+    commitment: 'commitment-30-',
+    nullifierHash: 'nullifier-30-',
+  };
+
+  expect(plan.rows).toHaveLength(2);
+  expect(deposit.amount).toBe(34n);
+  expect(deposit.step.interval).toBe(0n);
+  expect(
+    deposit.step.pinnedOutputs.map((output) => output.plaintext.accumulator),
+  ).toEqual(['001:commitment-30-']);
+  expect(payout).toMatchObject({ account: 'stpl1bob', amount: 30n });
+  expect(payout.transfer).toBeUndefined();
+  expect(payout.withdrawal.interval).toBe(7n);
+  expect(payout.withdrawal.freeTokens).toBe(2n);
+  expect(payout.withdrawal.pinnedOutputs).toEqual([note]);
+  expect(payout.withdrawal.pinnedInputs).toEqual([deposit.step.pinnedOutputs[0]]);
+  expect(isFundedPlan(plan)).toBe(true);
+  expect(underfundedSteps(plan)).toEqual([]);
+});
+
+it('changes only the private delivery interval and withdraws nothing publicly', () => {
+  const plan = compose(
+    {
+      recipients: [{ account: 'stpl1bob', amount: 30n, delivery: 'private' }],
+      freeTokenFloor: 2n,
+      standardInterval: 7n,
+    },
+    notes,
+  );
+  const revised = replaceStepInterval(
+    plan,
+    { rowIndex: 1, role: 'withdrawal' },
+    60_000n,
+  );
+  const delivery = locateSteps(revised)[1];
+
+  expect(delivery?.publicWithdrawal).toBe(0n);
+  expect(delivery?.publicDeposit).toBe(0n);
+  expect(delivery?.recipient).toBe('stpl1bob');
+  expect(delivery?.step.interval).toBe(60_000n);
+  expect(delivery?.step.pinnedOutputs[0]?.plaintext.accumulator).toBe('');
+  expect(depositAt(revised, 0).step.interval).toBe(0n);
+  expect(payoutAt(plan, 1).withdrawal.interval).toBe(7n);
+  expect(revised.noteRandom).toBe(plan.noteRandom);
+});
+
+function commitmentsOf(plan: Plan): string[] {
+  const found: string[] = [];
+  for (const row of plan.rows) {
+    const steps =
+      row.kind === 'deposit'
+        ? [row.step]
+        : [row.withdrawal, ...(row.transfer === undefined ? [] : [row.transfer])];
+    for (const step of steps) {
+      for (const note of [...step.pinnedInputs, ...step.pinnedOutputs]) {
+        found.push(note.commitment);
+      }
+    }
+  }
+  return found;
+}
+
+it('stores a fresh note random and keeps it when the draft is revised', () => {
+  const plan = composeExample();
+  const revised = reviseFreeTokens(plan, { rowIndex: 1, role: 'withdrawal' }, 3n, {
+    freeTokenFloor: 2n,
+    notes,
+  });
+
+  expect(plan.noteRandom).toBe('draft-random');
+  expect(revised.noteRandom).toBe(plan.noteRandom);
+});
+
+it('gives identical recipients different commitments when the draft random differs', () => {
+  let issued = 0;
+  const varying: NoteDeriver = {
+    freshNoteRandom() {
+      issued += 1;
+      return `random-${issued}`;
+    },
+    bind(noteRandom) {
+      return {
+        derive(plaintext, owner) {
+          const key = `${noteRandom}:${owner ?? ''}:${plaintext.amount}:${plaintext.accumulator}`;
+          return { commitment: `commitment:${key}`, nullifierHash: `nullifier:${key}` };
+        },
+      };
+    },
+  };
+  const input = {
+    recipients: [
+      { account: 'stpl1same', amount: 2_000_000_000n, delivery: 'private' as const },
+    ],
+    freeTokenFloor: 2n,
+    standardInterval: 7n,
+  };
+  const first = compose(input, varying);
+  const second = compose(input, varying);
+  const firstCommitments = commitmentsOf(first);
+  const secondCommitments = commitmentsOf(second);
+
+  expect(first.noteRandom).toBe('random-1');
+  expect(second.noteRandom).toBe('random-2');
+  expect(firstCommitments.length).toBeGreaterThan(0);
+  for (const commitment of firstCommitments) {
+    expect(secondCommitments).not.toContain(commitment);
+  }
 });

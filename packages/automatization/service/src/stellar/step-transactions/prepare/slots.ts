@@ -7,7 +7,11 @@ import {
   type WithdrawObject,
   type ZkLayoutParams,
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
-import type { NoteOpening, StellarNoteDeriver } from '../../notes/index.js';
+import type {
+  BoundStellarNotes,
+  NoteOpening,
+  StellarNoteDeriver,
+} from '../../notes/index.js';
 
 type AccumulatorDeposit = DepositObject & { readonly accumulator: string };
 type AccumulatorWithdraw = WithdrawObject & {
@@ -55,10 +59,15 @@ export function feeDeposit(
 
 export function pinnedOutputDeposits(
   context: SlotContext,
+  planNotes: BoundStellarNotes,
   outputs: readonly PinnedNote[],
+  recipient?: string,
 ): AccumulatorDeposit[] {
   return outputs.map((note) => {
-    const opened = context.notes.openPinned(note.plaintext);
+    const opened =
+      recipient !== undefined && note.plaintext.accumulator === ''
+        ? planNotes.openForRecipient(recipient, note.plaintext.amount)
+        : planNotes.openPinned(note.plaintext);
     if (opened.commitment !== note.commitment) {
       throw new Error('Pinned output does not match the service opening');
     }
@@ -68,6 +77,7 @@ export function pinnedOutputDeposits(
 
 export function pinnedInputWithdraws(
   context: SlotContext,
+  planNotes: BoundStellarNotes,
   input: {
     readonly inputs: readonly PinnedNote[];
     readonly outputCount: number;
@@ -80,7 +90,7 @@ export function pinnedInputWithdraws(
     (_unused, index) => (index < input.outputCount ? '1' : '0'),
   );
   return input.inputs.map((note) => {
-    const opened = context.notes.openPinned(note.plaintext);
+    const opened = planNotes.openPinned(note.plaintext);
     if (
       opened.commitment !== note.commitment ||
       opened.nullifierHash !== note.nullifierHash

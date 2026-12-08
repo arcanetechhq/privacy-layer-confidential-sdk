@@ -6,6 +6,7 @@ export {
 } from './kyt/index.js';
 export {
   createStellarNoteDeriver,
+  type BoundStellarNotes,
   type NoteOpening,
   type StellarNoteDeriver,
   type StellarNoteDeriverConfig,

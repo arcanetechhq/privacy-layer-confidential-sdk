@@ -1,12 +1,12 @@
 import {
-  pinnedOutputAmount,
-  type NotePlaintext,
+  requireNoteRandom,
   type PinnedNote,
   type Plan,
   type Row,
   type Step,
 } from '@arcanetech/privacy-sdk-automatization-plan';
-import { mode001Accumulator, mode010Accumulator } from '../notes/index.js';
+import { mode010Accumulator } from '../notes/index.js';
+import { addChange, linkRemainders, pin } from './creator-notes.js';
 import {
   batchSizes,
   segmentsOf,
@@ -16,116 +16,83 @@ import {
   type RowDraft,
   type SegmentDraft,
 } from './plan-drafts.js';
-import type { NoteDeriver } from '../../ports/index.js';
+import type { BoundNoteDeriver } from '../../ports/index.js';
 
-function pin(plaintext: NotePlaintext, deriver: NoteDeriver): PinnedNote {
-  const derived = deriver.derive(plaintext);
-  return {
-    plaintext,
-    commitment: derived.commitment,
-    nullifierHash: derived.nullifierHash,
-  };
-}
-
-function noteTotal(notes: readonly PinnedNote[]): bigint {
-  return pinnedOutputAmount({ pinnedOutputs: notes });
-}
-
-function deriveExit(exit: ExitDraft, deriver: NoteDeriver): PinnedNote {
+function deriveExit(exit: ExitDraft, notes: BoundNoteDeriver): PinnedNote {
   return pin(
     {
       amount: exit.noteAmount,
       accumulator: mode010Accumulator(exit.account, exit.payoutAmount),
     },
-    deriver,
+    notes,
   );
+}
+
+function privateNote(exit: ExitDraft, notes: BoundNoteDeriver): PinnedNote {
+  return pin({ amount: exit.payoutAmount, accumulator: '' }, notes, exit.account);
+}
+
+function publicCreator(
+  segment: SegmentDraft,
+  batch: number,
+  slice: readonly ExitDraft[],
+  notes: BoundNoteDeriver,
+): CreatorBuild {
+  if (batch === 0) {
+    return {
+      kind: 'deposit',
+      draftIndex: segment.depositIndex,
+      freeTokens: segment.deposit.freeTokens,
+      interval: segment.deposit.interval,
+      publicDeposit: segment.deposit.amount,
+      exits: slice.map((exit) => deriveExit(exit, notes)),
+    };
+  }
+  const owner = slice[0];
+  if (!owner) {
+    throw new Error('Missing Payout for an intermediate Transfer');
+  }
+  return {
+    kind: 'transfer',
+    draftIndex: owner.draftIndex,
+    freeTokens: owner.transferFreeTokens,
+    interval: owner.transferInterval,
+    publicDeposit: 0n,
+    exits: slice.map((exit) => deriveExit(exit, notes)),
+  };
+}
+
+function privateCreators(
+  segment: SegmentDraft,
+  notes: BoundNoteDeriver,
+): CreatorBuild[] {
+  return segment.exits
+    .filter((exit) => exit.delivery === 'private')
+    .map((exit) => ({
+      kind: 'private' as const,
+      draftIndex: exit.draftIndex,
+      freeTokens: exit.withdrawalFreeTokens,
+      interval: exit.withdrawalInterval,
+      publicDeposit: 0n,
+      exits: [privateNote(exit, notes)],
+    }));
 }
 
 function creatorsFor(
   segment: SegmentDraft,
   forwards: boolean,
-  deriver: NoteDeriver,
+  notes: BoundNoteDeriver,
 ): CreatorBuild[] {
-  const sizes = batchSizes(segment.exits.length, forwards);
+  const exits = segment.exits.filter((exit) => exit.delivery === 'public');
+  const sizes = batchSizes(exits.length, forwards);
   const creators: CreatorBuild[] = [];
   let cursor = 0;
   for (const [batch, take] of sizes.entries()) {
-    const slice = segment.exits.slice(cursor, cursor + take);
+    const slice = exits.slice(cursor, cursor + take);
     cursor += take;
-    if (batch === 0) {
-      creators.push({
-        kind: 'deposit',
-        draftIndex: segment.depositIndex,
-        freeTokens: segment.deposit.freeTokens,
-        interval: segment.deposit.interval,
-        publicDeposit: segment.deposit.amount,
-        exits: slice.map((exit) => deriveExit(exit, deriver)),
-      });
-      continue;
-    }
-    const owner = slice[0];
-    if (!owner) {
-      throw new Error('Missing Payout for an intermediate Transfer');
-    }
-    creators.push({
-      kind: 'transfer',
-      draftIndex: owner.draftIndex,
-      freeTokens: owner.transferFreeTokens,
-      interval: owner.transferInterval,
-      publicDeposit: 0n,
-      exits: slice.map((exit) => deriveExit(exit, deriver)),
-    });
+    creators.push(publicCreator(segment, batch, slice, notes));
   }
-  return creators;
-}
-
-function outputsPinnedByRemainder(creator: CreatorBuild): PinnedNote[] {
-  return creator.remainder === undefined
-    ? [...creator.exits]
-    : [...creator.exits, creator.remainder];
-}
-
-function linkRemainders(creators: readonly CreatorBuild[], deriver: NoteDeriver): void {
-  for (let index = creators.length - 1; index >= 1; index -= 1) {
-    const spender = creators[index];
-    const creator = creators[index - 1];
-    if (!spender || !creator) {
-      throw new Error('Missing Step while building a Remainder');
-    }
-    const needed =
-      noteTotal(outputsPinnedByRemainder(spender)) +
-      spender.freeTokens -
-      spender.publicDeposit;
-    if (needed <= 0n) {
-      continue;
-    }
-    const remainder = pin(
-      {
-        amount: needed,
-        accumulator: mode001Accumulator(outputsPinnedByRemainder(spender)),
-      },
-      deriver,
-    );
-    creator.remainder = remainder;
-    spender.incoming = remainder;
-  }
-}
-
-function addChange(creators: readonly CreatorBuild[], deriver: NoteDeriver): void {
-  for (const creator of creators) {
-    if (creator.incoming !== undefined) {
-      continue;
-    }
-    const covered = creator.publicDeposit;
-    const used =
-      noteTotal(creator.exits) +
-      (creator.remainder?.plaintext.amount ?? 0n) +
-      creator.freeTokens;
-    if (covered <= used) {
-      continue;
-    }
-    creator.change = pin({ amount: covered - used, accumulator: '' }, deriver);
-  }
+  return [...creators, ...privateCreators(segment, notes)];
 }
 
 function freeze(creator: CreatorBuild): Step {
@@ -177,7 +144,7 @@ function incomingNeed(segment: SegmentDraft, outgoing: bigint): bigint {
 
 function buildCreators(
   segments: readonly SegmentDraft[],
-  deriver: NoteDeriver,
+  notes: BoundNoteDeriver,
 ): CreatorBuild[] {
   const creators: CreatorBuild[] = [];
   let outgoing = 0n;
@@ -186,11 +153,11 @@ function buildCreators(
     if (!segment) {
       throw new Error('Missing Deposit while building a Plan');
     }
-    creators.unshift(...creatorsFor(segment, outgoing > 0n, deriver));
+    creators.unshift(...creatorsFor(segment, outgoing > 0n, notes));
     outgoing = incomingNeed(segment, outgoing);
   }
-  linkRemainders(creators, deriver);
-  addChange(creators, deriver);
+  linkRemainders(creators, notes);
+  addChange(creators, notes);
   return creators;
 }
 
@@ -209,9 +176,15 @@ function builtSteps(
     transfers: new Map(),
     withdrawals: new Map(),
   };
-  const exits = segments.flatMap((segment) => [...segment.exits]);
+  const exits = segments.flatMap((segment) =>
+    segment.exits.filter((exit) => exit.delivery === 'public'),
+  );
   let exitCursor = 0;
   for (const creator of creators) {
+    if (creator.kind === 'private') {
+      built.withdrawals.set(creator.draftIndex, freeze(creator));
+      continue;
+    }
     const steps = creator.kind === 'deposit' ? built.deposits : built.transfers;
     steps.set(creator.draftIndex, freeze(creator));
     for (const note of creator.exits) {
@@ -241,15 +214,20 @@ function payoutRow(row: PayoutDraft, index: number, built: BuiltSteps): Row {
   };
 }
 
+function finishedPlan(rows: readonly Row[], noteRandom: string): Plan {
+  return { noteRandom: requireNoteRandom(noteRandom), rows };
+}
+
 export function planFromDrafts(
   drafts: readonly RowDraft[],
-  deriver: NoteDeriver,
+  notes: BoundNoteDeriver,
+  noteRandom: string,
 ): Plan {
   if (drafts[0]?.kind !== 'deposit') {
     throw new Error('Plan must start with an Initial Deposit');
   }
   const segments = segmentsOf(drafts);
-  const built = builtSteps(buildCreators(segments, deriver), segments);
+  const built = builtSteps(buildCreators(segments, notes), segments);
   const rows = drafts.map((row, index): Row => {
     if (row.kind === 'payout') {
       return payoutRow(row, index, built);
@@ -260,5 +238,5 @@ export function planFromDrafts(
     }
     return { kind: 'deposit', amount: row.amount, step };
   });
-  return { rows };
+  return finishedPlan(rows, noteRandom);
 }

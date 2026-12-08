@@ -1,9 +1,18 @@
-import type { Plan } from '@arcanetech/privacy-sdk-automatization-plan';
-import { getJson, postJson, restorePlanValue } from '../transport/index.js';
+import {
+  readPlan as readPlanDocument,
+  type Plan,
+} from '@arcanetech/privacy-sdk-automatization-plan';
+import { getJson, postJson } from '../transport/index.js';
+import {
+  depositSigningPoll,
+  waitForDepositSigning,
+  type DepositSigningPoll,
+} from './deposit-signing.js';
 
 export interface PlanRecipient {
   readonly account: string;
   readonly amount: bigint;
+  readonly delivery?: 'public' | 'private';
 }
 
 export interface StepPlace {
@@ -48,8 +57,16 @@ export interface PlanClient {
   ): Promise<void>;
 }
 
-export function createPlanClient(options: { baseUrl: string }): PlanClient {
-  return { ...draftMethods(options.baseUrl), ...savedMethods(options.baseUrl) };
+export function createPlanClient(options: {
+  baseUrl: string;
+  pollIntervalMs?: number;
+  pollAttempts?: number;
+}): PlanClient {
+  const poll = depositSigningPoll(options);
+  return {
+    ...draftMethods(options.baseUrl),
+    ...savedMethods(options.baseUrl, poll),
+  };
 }
 
 function draftMethods(
@@ -98,6 +115,7 @@ function draftMethods(
 
 function savedMethods(
   baseUrl: string,
+  poll: DepositSigningPoll,
 ): Pick<
   PlanClient,
   'confirm' | 'read' | 'initialDepositInvocation' | 'depositToSign' | 'authorizeDeposit'
@@ -115,76 +133,60 @@ function savedMethods(
       return readPlan(getJson(baseUrl, `/plans/${encodeURIComponent(id)}`));
     },
     initialDepositInvocation(plan, depositor) {
-      return readInvocation(
-        postJson(baseUrl, '/plans/drafts/initial-signing', {
-          plan,
+      return requiredInvocation(
+        waitForDepositSigning(
+          baseUrl,
+          postJson(baseUrl, '/plans/drafts/initial-signing', {
+            plan,
+            ...depositorField(depositor),
+          }),
+          poll,
+        ),
+      );
+    },
+    depositToSign(id, depositor) {
+      return waitForDepositSigning(
+        baseUrl,
+        postJson(baseUrl, `/plans/${encodeURIComponent(id)}/deposit-signing`, {
           ...depositorField(depositor),
         }),
+        poll,
       );
     },
-    async depositToSign(id, depositor) {
-      const body = await getJson(
-        baseUrl,
-        `/plans/${encodeURIComponent(id)}/deposit-signing${depositorQuery(depositor)}`,
-      );
-      if (body === undefined) {
-        return;
-      }
-      return readInvocation(Promise.resolve(body));
-    },
-    async authorizeDeposit(id, sorobanAuthorization, depositor) {
-      await postJson(
-        baseUrl,
-        `/plans/${encodeURIComponent(id)}/deposit-authorizations`,
-        {
-          sorobanAuthorization,
-          ...depositorField(depositor),
-        },
-      );
+    authorizeDeposit(id, sorobanAuthorization, depositor) {
+      return postAuthorization(baseUrl, id, sorobanAuthorization, depositor);
     },
   };
 }
 
-function depositorQuery(depositor: string | undefined): string {
-  return depositor === undefined || depositor.length === 0
-    ? ''
-    : `?depositor=${encodeURIComponent(depositor)}`;
+async function postAuthorization(
+  baseUrl: string,
+  id: string,
+  sorobanAuthorization: string,
+  depositor: string | undefined,
+): Promise<void> {
+  await postJson(baseUrl, `/plans/${encodeURIComponent(id)}/deposit-authorizations`, {
+    sorobanAuthorization,
+    ...depositorField(depositor),
+  });
 }
 
 function depositorField(depositor: string | undefined): { depositor?: string } {
   return depositor === undefined || depositor.length === 0 ? {} : { depositor };
 }
 
-async function readPlan(pending: Promise<unknown>): Promise<Plan> {
-  return restorePlanValue(await pending) as Plan;
-}
-
-async function readInvocation(
-  pending: Promise<unknown>,
+async function requiredInvocation(
+  pending: Promise<PreparedDepositInvocation | undefined>,
 ): Promise<PreparedDepositInvocation> {
-  const body = restorePlanValue(await pending);
-  if (body === null || typeof body !== 'object') {
+  const invocation = await pending;
+  if (invocation === undefined) {
     throw new Error('Missing deposit invocation');
   }
-  const record = body as {
-    root?: unknown;
-    pinnedOutputCommitments?: unknown;
-    authEntries?: unknown;
-  };
-  if (
-    typeof record.root !== 'string' ||
-    !Array.isArray(record.pinnedOutputCommitments)
-  ) {
-    throw new TypeError('Missing deposit invocation');
-  }
-  const authEntries = Array.isArray(record.authEntries)
-    ? record.authEntries.filter((entry): entry is string => typeof entry === 'string')
-    : [];
-  return {
-    root: record.root,
-    pinnedOutputCommitments: record.pinnedOutputCommitments.map(String),
-    ...(authEntries.length > 0 ? { authEntries } : {}),
-  };
+  return invocation;
+}
+
+async function readPlan(pending: Promise<unknown>): Promise<Plan> {
+  return readPlanDocument(await pending);
 }
 
 function requiredId(body: unknown): string {

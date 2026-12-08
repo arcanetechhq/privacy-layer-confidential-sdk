@@ -1,5 +1,6 @@
 export {
   createStellarNoteDeriver,
+  type BoundStellarNotes,
   type NoteOpening,
   type StellarNoteDeriver,
   type StellarNoteDeriverConfig,

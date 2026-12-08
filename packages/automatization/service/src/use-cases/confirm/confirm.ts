@@ -11,7 +11,11 @@ import {
   UnderfundedPlanError,
   UnownedNoteError,
 } from '../../errors/index.js';
-import { mode001Accumulator, mode010Accumulator } from '../../domain/notes/index.js';
+import {
+  mode001Accumulator,
+  mode010Accumulator,
+  openPlanNotes,
+} from '../../domain/notes/index.js';
 import {
   locateSteps,
   quoteRequest,
@@ -95,6 +99,7 @@ async function assertOwned(
   plan: Plan,
   dependencies: ConfirmDependencies,
 ): Promise<void> {
+  const notes = openPlanNotes(dependencies.notes, plan);
   for (const step of stepsIn(plan)) {
     for (const note of [...step.pinnedInputs, ...step.pinnedOutputs]) {
       if (note.plaintext.accumulator === '') {
@@ -103,6 +108,7 @@ async function assertOwned(
       const owned = await dependencies.noteOwnership.isOwnedByServiceScalar(
         note,
         dependencies.serviceScalar,
+        notes,
       );
       if (!owned) {
         throw new UnownedNoteError();
