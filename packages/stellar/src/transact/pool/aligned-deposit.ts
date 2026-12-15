@@ -2,6 +2,18 @@ import {
   PrivacyPoolSDK,
   scalarHexToFrDecimal,
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
+
+declare module '@arcanetech/stellar-privacy-pool-zk-sdk' {
+  interface PrivacyPoolSDK {
+    nullifierKeyCommitmentFromSpendScalarDecimal(spendScalarDecimal: string): string;
+    signPrivateAddressRegistration(input: {
+      spendScalarHex: string;
+      nonceHex: string;
+      ownerPayloadHex: string;
+      registryPayloadHex: string;
+    }): { r8X: string; r8Y: string; s: string };
+  }
+}
 import type { DepositObject } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import {
   decodePrivateAddress,
@@ -12,6 +24,44 @@ import { resolvePoolApplicationId } from '../audit/parameters.js';
 import type { AlignedDepositSlot } from '../pool/proof-types.js';
 
 const SAMPLE_SCALAR_ATTEMPTS = 10;
+
+type AlignedDepositParameters = {
+  privateAddressStpl1: string;
+  amountStroops: bigint;
+  tokenAddress: string;
+  escrowNonce?: string;
+  recipientHi?: string;
+  recipientLo?: string;
+  ownerSpendScalarHex?: string;
+  ownerSpendScalarDecimal?: string;
+  nkCommitDecimal?: string;
+};
+
+function spendScalarDecimalForDeposit(
+  parameters: AlignedDepositParameters,
+): string | undefined {
+  if (parameters.ownerSpendScalarDecimal) {
+    return parameters.ownerSpendScalarDecimal;
+  }
+  if (!parameters.ownerSpendScalarHex) {
+    return undefined;
+  }
+  return scalarHexToFrDecimal(parameters.ownerSpendScalarHex);
+}
+
+function nkCommitForDeposit(
+  sdk: PrivacyPoolSDK,
+  parameters: AlignedDepositParameters,
+): string | undefined {
+  if (parameters.nkCommitDecimal) {
+    return parameters.nkCommitDecimal;
+  }
+  const spendScalarDecimal = spendScalarDecimalForDeposit(parameters);
+  if (!spendScalarDecimal) {
+    return undefined;
+  }
+  return sdk.nullifierKeyCommitmentFromSpendScalarDecimal(spendScalarDecimal);
+}
 
 function escrowDepositFields(parameters: {
   escrowNonce?: string;
@@ -43,14 +93,7 @@ function sampleValidDepositScalarHex(): string {
 export async function buildAlignedDepositSlotForSdk(
   sdk: PrivacyPoolSDK,
   applicationId: string,
-  parameters: {
-    privateAddressStpl1: string;
-    amountStroops: bigint;
-    tokenAddress: string;
-    escrowNonce?: string;
-    recipientHi?: string;
-    recipientLo?: string;
-  },
+  parameters: AlignedDepositParameters,
 ): Promise<AlignedDepositSlot> {
   const privateAddressPoint = decodePrivateAddress(parameters.privateAddressStpl1);
   const scalarHex = sampleValidDepositScalarHex();
@@ -68,6 +111,7 @@ export async function buildAlignedDepositSlotForSdk(
   const recipientPublicKeys = recipientPublicKeysDecimalFromPrivateAddress(
     parameters.privateAddressStpl1,
   ) as [string, string];
+  const nkCommit = nkCommitForDeposit(sdk, parameters);
   const deposit: DepositObject = {
     value: generated.coin.value,
     nullifier: generated.coin.nullifier,
@@ -76,6 +120,7 @@ export async function buildAlignedDepositSlotForSdk(
     applicationId: resolvedApplicationId,
     recipientPublicKeys,
     ...escrowDepositFields(parameters),
+    ...(nkCommit ? { nkCommit } : {}),
   };
   return {
     deposit,

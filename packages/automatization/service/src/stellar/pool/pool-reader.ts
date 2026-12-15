@@ -21,6 +21,11 @@ export interface SorobanPoolReaderConfig {
   readonly network: StellarPoolNetwork;
   readonly store: Pick<PlanStore, 'ids' | 'read'>;
   readonly viewCacheMs?: number;
+  readonly chainNullifierHash?: (
+    note: PinnedNote,
+    noteRandom: string,
+    leafIndex: string,
+  ) => string;
 }
 
 export interface SorobanPoolReader {
@@ -75,35 +80,75 @@ async function isConsumed(view: PoolView, nullifierHash: string): Promise<boolea
   return value.type === 'scvBool' && value.b;
 }
 
-async function pinnedNotes(
+interface LocatedNote {
+  readonly note: PinnedNote;
+  readonly noteRandom: string;
+}
+
+async function locatedNotes(
   store: Pick<PlanStore, 'ids' | 'read'>,
-): Promise<PinnedNote[]> {
-  const notes: PinnedNote[] = [];
+): Promise<LocatedNote[]> {
+  const notes: LocatedNote[] = [];
   for (const id of await store.ids()) {
     const plan = await store.read(id);
     for (const step of plan.rows.flatMap((row) => stepsInRow(row))) {
-      notes.push(...step.pinnedInputs, ...step.pinnedOutputs);
+      for (const note of [...step.pinnedInputs, ...step.pinnedOutputs]) {
+        notes.push({ note, noteRandom: plan.noteRandom });
+      }
     }
   }
   return notes;
 }
 
+function decimal(value: string): bigint | undefined {
+  return /^\d+$/u.test(value) ? BigInt(value) : undefined;
+}
+
+function leafIndex(leaves: readonly string[], commitment: string): string | undefined {
+  const target = decimal(commitment);
+  if (target === undefined) {
+    return undefined;
+  }
+  const index = leaves.findIndex((leaf) => decimal(leaf) === target);
+  return index === -1 ? undefined : String(index);
+}
+
+function queriedHash(
+  located: LocatedNote,
+  leaves: readonly string[],
+  chain: SorobanPoolReaderConfig['chainNullifierHash'],
+): string | undefined {
+  if (chain === undefined) {
+    return located.note.nullifierHash;
+  }
+  const index = leafIndex(leaves, located.note.commitment);
+  if (index === undefined) {
+    return undefined;
+  }
+  return chain(located.note, located.noteRandom, index);
+}
+
 async function readPresence(
   view: PoolView,
   store: Pick<PlanStore, 'ids' | 'read'>,
+  chain: SorobanPoolReaderConfig['chainNullifierHash'],
 ): Promise<PinnedNotePresence> {
+  const leaves = await readLeaves(view);
   const consumed: string[] = [];
-  for (const note of await pinnedNotes(store)) {
+  for (const located of await locatedNotes(store)) {
+    const stored = located.note.nullifierHash;
+    const queried = queriedHash(located, leaves, chain);
     if (
-      /^\d+$/u.test(note.nullifierHash) &&
-      (await isConsumed(view, note.nullifierHash))
+      /^\d+$/u.test(stored) &&
+      queried !== undefined &&
+      (await isConsumed(view, queried))
     ) {
-      consumed.push(note.nullifierHash);
+      consumed.push(stored);
     }
   }
   return {
     consumedNullifierHashes: consumed,
-    outputCommitmentsInPoolTree: [...(await readLeaves(view))],
+    outputCommitmentsInPoolTree: [...leaves],
   };
 }
 
@@ -133,7 +178,9 @@ export function createSorobanPoolReader(
   };
   const ttl = config.viewCacheMs ?? DEFAULT_VIEW_CACHE_MS;
   const root = cachedRead(ttl, () => readRoot(view));
-  const presence = cachedRead(ttl, () => readPresence(view, config.store));
+  const presence = cachedRead(ttl, () =>
+    readPresence(view, config.store, config.chainNullifierHash),
+  );
   return {
     currentRoot: { current: () => root.get() },
     presence: { report: () => presence.get() },

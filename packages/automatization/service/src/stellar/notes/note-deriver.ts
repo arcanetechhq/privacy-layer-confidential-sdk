@@ -16,7 +16,15 @@ import {
   stripHexPrefix,
   type FieldPair,
 } from '../shared/index.js';
+import {
+  loadPoseidon,
+  nullifierKeyCommitment,
+  spentNullifierHash,
+  type Poseidon,
+} from './circuit-opening.js';
+import { commitmentHex } from './note-commitment.js';
 import { loadNoteWasm, type NoteWasm } from './note-wasm.js';
+import { serviceOwnerScalar } from './service-scalar.js';
 
 export interface StellarNoteDeriverConfig {
   readonly sdkWasm: ArrayBuffer | Uint8Array;
@@ -35,7 +43,9 @@ export interface NoteOpening {
   readonly ownerScalar: string;
   readonly ownerPub: FieldPair;
   readonly ownerPubHex: { readonly x: string; readonly y: string };
+  readonly nkCommit: string;
   readonly accumulator: string;
+  spentNullifierHash(leafIndex: string): string;
 }
 
 export interface BoundStellarNotes extends BoundNoteDeriver {
@@ -62,6 +72,7 @@ interface OwnerKey {
 
 interface Opener {
   readonly wasm: NoteWasm;
+  readonly poseidon: Poseidon;
   readonly config: StellarNoteDeriverConfig;
   readonly asset: FieldPair;
 }
@@ -101,28 +112,38 @@ function openWithOwner(
   const nullifier = (BigInt(`0x${nullifierDigest}`) % FR_ORDER).toString(10);
   const secret = wasm.poseidon1Decimal(ephemeralScalar);
   const accumulator = '0';
-  const commitmentHex = wasm.commitmentChainHexWithAccumulator(
-    input.amount.toString(),
+  const nkCommit =
+    owner.scalar === '0' ? '0' : nullifierKeyCommitment(opener.poseidon, owner.scalar);
+  const commitment = commitmentHex(wasm, {
+    amount: input.amount.toString(),
     secret,
     nullifier,
-    owner.pub[0],
-    owner.pub[1],
-    '0',
-    asset[0],
-    asset[1],
-    config.applicationId,
+    ownerX: owner.pub[0],
+    ownerY: owner.pub[1],
+    nkCommit,
+    asset,
+    applicationId: config.applicationId,
     accumulator,
-  );
+  });
   return {
-    commitment: hexToDecimal(commitmentHex),
-    nullifierHash: hexToDecimal(wasm.calculateNullifierHash(nullifier, owner.scalar)),
+    commitment: hexToDecimal(commitment),
+    nullifierHash: wasm.poseidon1Decimal(nullifier),
     nullifier,
     secret,
     ephemeralScalar,
     ownerScalar: owner.scalar,
     ownerPub: owner.pub,
     ownerPubHex: owner.pubHex,
+    nkCommit,
     accumulator,
+    spentNullifierHash(leafIndex) {
+      return spentNullifierHash(opener.poseidon, {
+        scalar: owner.scalar,
+        ownerX: owner.pub[0],
+        ownerY: owner.pub[1],
+        leafIndex,
+      });
+    },
   };
 }
 
@@ -142,28 +163,34 @@ function openRecipientNote(
   const nullifierDigest = sha256Hex(saltedMaterial(config, `nullifier:${label}`));
   const nullifier = (BigInt(`0x${nullifierDigest}`) % FR_ORDER).toString(10);
   const secret = wasm.poseidon1Decimal(ephemeralScalar);
-  const commitmentHex = wasm.commitmentChainHexWithAccumulator(
-    amount.toString(),
+  const owner = {
+    scalar: '0',
+    pub,
+    pubHex: { x: decoded.x, y: decoded.y },
+  };
+  const commitment = commitmentHex(wasm, {
+    amount: amount.toString(),
     secret,
     nullifier,
-    pub[0],
-    pub[1],
-    '0',
-    asset[0],
-    asset[1],
-    config.applicationId,
-    '0',
-  );
+    ownerX: owner.pub[0],
+    ownerY: owner.pub[1],
+    nkCommit: '0',
+    asset,
+    applicationId: config.applicationId,
+    accumulator: '0',
+  });
   return {
-    commitment: hexToDecimal(commitmentHex),
+    commitment: hexToDecimal(commitment),
     nullifierHash: '0',
     nullifier,
     secret,
     ephemeralScalar,
     ownerScalar: '0',
     ownerPub: pub,
-    ownerPubHex: { x: decoded.x, y: decoded.y },
+    ownerPubHex: owner.pubHex,
+    nkCommit: '0',
     accumulator: '0',
+    spentNullifierHash: () => '0',
   };
 }
 
@@ -225,12 +252,10 @@ export async function createStellarNoteDeriver(
   const wasm = await loadNoteWasm(config.sdkWasm);
   const opener: Opener = {
     wasm,
+    poseidon: await loadPoseidon(),
     config,
     asset: stellarContractAddressToAssetFrDecimals(config.assetContract),
   };
-  const service = ownerKey(
-    wasm,
-    babyJubDecimal(sha256Hex(`${config.serviceSecretSeed}\0service-owner`)),
-  );
+  const service = ownerKey(wasm, serviceOwnerScalar(config.serviceSecretSeed));
   return stellarDeriver(opener, service);
 }

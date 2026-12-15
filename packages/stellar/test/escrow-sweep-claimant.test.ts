@@ -76,6 +76,7 @@ describe('prepareEscrowSweepOperation', () => {
       asset: TOKEN,
     });
     expect(isEscrowPreparedOperation(prepared)).toBe(true);
+    expect(prepared.intent.to).toBe(CLAIMANT);
     expect(prepared.transactArtifacts?.escrowRecipient).toBe(CLAIMANT);
     expect(prepared.transactArtifacts?.escrowSpendScalarHex).toBe(
       DERIVED_ESCROW_FIXTURE.scalarHex,

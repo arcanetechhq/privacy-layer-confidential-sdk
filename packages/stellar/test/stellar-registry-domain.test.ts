@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { readRegistryLookupFromChain } from '../src/contracts/registry/registry-domain-service.js';
 import type { StellarContractContext } from '../src/contracts/contract-context.js';
 
+const NK_COMMIT = Buffer.from('33'.repeat(32), 'hex');
+
 describe('readRegistryLookupFromChain', () => {
   it('normalizes direct registry records and Soroban Option payloads', async () => {
     const contractContext = {
@@ -19,6 +21,7 @@ describe('readRegistryLookupFromChain', () => {
                 owner: 'G-REGISTERED',
                 public_key_x: Buffer.from('11'.repeat(32), 'hex'),
                 public_key_y: Buffer.from('22'.repeat(32), 'hex'),
+                nk_commit: NK_COMMIT,
                 updated_at_ledger: 42,
               },
             };
@@ -32,6 +35,7 @@ describe('readRegistryLookupFromChain', () => {
                     owner: 'G-OPTION',
                     public_key_x: Buffer.from('aa'.repeat(32), 'hex'),
                     public_key_y: Buffer.from('bb'.repeat(32), 'hex'),
+                    nk_commit: NK_COMMIT,
                     updated_at_ledger: 7,
                   },
                 ],

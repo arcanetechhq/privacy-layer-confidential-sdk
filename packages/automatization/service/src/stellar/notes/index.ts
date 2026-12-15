@@ -5,3 +5,4 @@ export {
   type StellarNoteDeriver,
   type StellarNoteDeriverConfig,
 } from './note-deriver.js';
+export { serviceOwnerScalar } from './service-scalar.js';

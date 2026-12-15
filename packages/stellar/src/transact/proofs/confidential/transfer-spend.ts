@@ -23,6 +23,7 @@ type TransferProofInput = {
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
+  recipientNkCommitDecimal?: string;
 };
 
 type InitializedPrivacySdk = Awaited<
@@ -56,6 +57,9 @@ export function transferDepositInputFromProof(
     stateRoot,
     ...confidentialEscrowFields(input),
     ...(input.feeOutput ? { feeOutput: input.feeOutput } : {}),
+    ...(input.recipientNkCommitDecimal
+      ? { recipientNkCommitDecimal: input.recipientNkCommitDecimal }
+      : {}),
   };
 }
 

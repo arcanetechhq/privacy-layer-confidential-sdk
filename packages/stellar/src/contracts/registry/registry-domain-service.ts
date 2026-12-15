@@ -1,5 +1,8 @@
 import { Buffer } from 'buffer';
+import { StrKey } from '@stellar/stellar-sdk';
+import { scalarHexToFrDecimal } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { StellarAddress, StellarRegistryLookup } from '../../types.js';
+import { getPrivacyPoolService } from '../../transact/pool/singleton.js';
 import {
   decodePrivateAddress,
   encodePrivateAddressFromHexCoordinates,
@@ -29,13 +32,15 @@ function normalizePrivateAddressRecord(
   const record = value as Record<string, unknown>;
   const publicKeyX = readCoordinateBytes(record.public_key_x);
   const publicKeyY = readCoordinateBytes(record.public_key_y);
-  if (typeof record.owner !== 'string' || !publicKeyX || !publicKeyY) {
+  const nkCommit = readCoordinateBytes(record.nk_commit);
+  if (typeof record.owner !== 'string' || !publicKeyX || !publicKeyY || !nkCommit) {
     return undefined;
   }
   return {
     owner: record.owner,
     public_key_x: publicKeyX,
     public_key_y: publicKeyY,
+    nk_commit: nkCommit,
     updated_at_ledger: Number(record.updated_at_ledger ?? 0),
   };
 }
@@ -72,8 +77,18 @@ function recordToLookupResult(record: PrivateAddressRecord): StellarRegistryLook
     publicKeyXHex,
     publicKeyYHex,
     updatedAtLedger: record.updated_at_ledger,
+    ...nkCommitLookupField(record),
     cachedAt: new Date().toISOString(),
   };
+}
+
+function nkCommitLookupField(
+  record: PrivateAddressRecord,
+): { nkCommitHex: string } | Record<string, never> {
+  if (record.nk_commit.length === 0) {
+    return {};
+  }
+  return { nkCommitHex: Buffer.from(record.nk_commit).toString('hex') };
 }
 
 export async function readRegistryLookupFromChain(input: {
@@ -105,18 +120,29 @@ export async function registerPrivateAddressOnChain(input: {
   owner: StellarAddress;
   walletPublicKey: string;
   privateAddressStpl1: string;
+  spendScalarHex: string;
 }): Promise<string> {
   const decoded = decodePrivateAddress(input.privateAddressStpl1.trim());
+  const registration = await registrationWitness(input);
   const client = input.contractContext.createRegistryClient({
     contractId: input.contractContext.network.registryContract,
     walletPublicKey: input.walletPublicKey,
     networkPassphrase: input.contractContext.network.networkPassphrase,
     sorobanRpcUrl: input.contractContext.network.rpcUrl,
   });
-  const assembled = await client.register_private_address({
+  const register = client.register_private_address as (args: {
+    owner: string;
+    public_key_x: Buffer;
+    public_key_y: Buffer;
+    nk_commit: Buffer;
+    signature: { r8_x: Buffer; r8_y: Buffer; s: Buffer };
+  }) => ReturnType<typeof client.register_private_address>;
+  const assembled = await register({
     owner: input.owner.trim(),
     public_key_x: Buffer.from(decoded.x.padStart(COORDINATE_HEX_LENGTH, '0'), 'hex'),
     public_key_y: Buffer.from(decoded.y.padStart(COORDINATE_HEX_LENGTH, '0'), 'hex'),
+    nk_commit: registration.nkCommit,
+    signature: registration.signature,
   });
   await runTtlPreflight(assembled);
   const sent = await assembled.signAndSend();
@@ -125,4 +151,58 @@ export async function registerPrivateAddressOnChain(input: {
     throw new Error('Registry registration transaction failed');
   }
   return transactionHash;
+}
+
+async function registrationWitness(input: {
+  contractContext: StellarContractContext;
+  owner: StellarAddress;
+  spendScalarHex: string;
+}): Promise<{
+  nkCommit: Buffer;
+  signature: { r8_x: Buffer; r8_y: Buffer; s: Buffer };
+}> {
+  const sdk = await getPrivacyPoolService().getInitializedSdk();
+  const nkCommitHex = BigInt(
+    sdk.nullifierKeyCommitmentFromSpendScalarDecimal(
+      scalarHexToFrDecimal(input.spendScalarHex),
+    ),
+  )
+    .toString(16)
+    .padStart(COORDINATE_HEX_LENGTH, '0');
+  const signed = sdk.signPrivateAddressRegistration({
+    spendScalarHex: input.spendScalarHex,
+    nonceHex: registrationNonceHex(),
+    ownerPayloadHex: registrationPayloadHex(input.owner),
+    registryPayloadHex: registrationPayloadHex(
+      input.contractContext.network.registryContract,
+    ),
+  });
+  return {
+    nkCommit: Buffer.from(nkCommitHex, 'hex'),
+    signature: {
+      r8_x: Buffer.from(signed.r8X, 'hex'),
+      r8_y: Buffer.from(signed.r8Y, 'hex'),
+      s: Buffer.from(signed.s, 'hex'),
+    },
+  };
+}
+
+function registrationPayloadHex(address: string): string {
+  const trimmed = address.trim();
+  if (StrKey.isValidEd25519PublicKey(trimmed)) {
+    return Buffer.from(StrKey.decodeEd25519PublicKey(trimmed)).toString('hex');
+  }
+  if (StrKey.isValidContract(trimmed)) {
+    return Buffer.from(StrKey.decodeContract(trimmed)).toString('hex');
+  }
+  throw new Error('Registration address is not a Stellar account or contract.');
+}
+
+function registrationNonceHex(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
+  bytes[0] = 0;
+  if (bytes.every((byte) => byte === 0)) {
+    bytes[31] = 1;
+  }
+  return Buffer.from(bytes).toString('hex');
 }

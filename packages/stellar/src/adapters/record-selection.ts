@@ -47,6 +47,7 @@ async function filterUnspentPrivateRecords(input: {
   checkNullifierSpent: (parameters: {
     nullifier: string;
     walletPublicKey: string;
+    commitment?: string;
     privKeyScalarHex?: string;
     privateAddressStpl1?: string;
   }) => Promise<boolean>;
@@ -60,6 +61,7 @@ async function filterUnspentPrivateRecords(input: {
     const coin = requireCoinNoteFromRecord(record);
     const spent = await input.checkNullifierSpent({
       nullifier: coin.nullifier,
+      commitment: coin.commitment,
       walletPublicKey: input.walletPublicKey,
       ...(record.privateAddress ? { privateAddressStpl1: record.privateAddress } : {}),
     });
@@ -117,6 +119,7 @@ export async function selectPrivateRecords(input: {
   checkNullifierSpent?: (parameters: {
     nullifier: string;
     walletPublicKey: string;
+    commitment?: string;
     privKeyScalarHex?: string;
     privateAddressStpl1?: string;
   }) => Promise<boolean>;

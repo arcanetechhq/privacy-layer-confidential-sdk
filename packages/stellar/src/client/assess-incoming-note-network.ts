@@ -3,6 +3,7 @@ import { requireContractContext } from '../contracts/contract-context.js';
 import { readNullifierConsumedOnChain } from '../contracts/pool/pool-domain-service.js';
 import type { StellarStateService } from '../state/index.js';
 import { getPrivacyPoolService } from '../transact/pool/singleton.js';
+import { leafIndexDecimalForCommitment } from '../transact/nullifier/commitment-leaf-index.js';
 import type { StellarTransactEnvironment } from '../transact/environment/types.js';
 import { syncPoolMerkleStateWithEnvironment } from './pool-sync.js';
 import { requireNetworkEnvironment } from './network.js';
@@ -87,8 +88,23 @@ function createAssessIncomingNotePorts(input: {
         walletPublicKey,
         commitmentDecimal,
       }),
-    calculateNullifierHash: (nullifier, privKeyScalarDecimal) =>
-      getPrivacyPoolService().calculateNullifierHash(nullifier, privKeyScalarDecimal),
+    calculateNullifierHash: async (
+      nullifier,
+      privKeyScalarDecimal,
+      commitmentDecimal,
+    ) => {
+      const leafIndex = await leafIndexDecimalForCommitment({
+        environment,
+        poolContractId,
+        walletPublicKey,
+        commitment: commitmentDecimal,
+      });
+      return getPrivacyPoolService().calculateNullifierHash(
+        nullifier,
+        privKeyScalarDecimal,
+        leafIndex,
+      );
+    },
     isNullifierConsumed: async (nullifierHashHex) => {
       const contractContext = requireContractContext(environment);
       return readNullifierConsumedOnChain({

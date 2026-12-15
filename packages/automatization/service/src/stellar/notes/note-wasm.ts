@@ -8,6 +8,7 @@ export interface NoteWasm {
     ownerX: string,
     ownerY: string,
     ownerMode: string,
+    nkCommit: string,
     assetHi: string,
     assetLo: string,
     applicationId: string,

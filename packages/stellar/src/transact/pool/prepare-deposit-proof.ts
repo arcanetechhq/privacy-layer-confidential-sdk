@@ -32,10 +32,12 @@ export type PrepareDepositTransactProofInput = {
   tokenAddress: string;
   publicDepositStroops?: bigint;
   feeOutput?: FeeOutputSpec;
+  ownerSpendScalarHex: string;
   buildAlignedDepositSlot: (parameters: {
     privateAddressStpl1: string;
     amountStroops: bigint;
     tokenAddress: string;
+    ownerSpendScalarHex?: string;
   }) => Promise<AlignedDepositSlot>;
 };
 
@@ -49,6 +51,9 @@ function userDepositSlot(input: PrepareDepositTransactProofInput) {
     recipientPublicKeys: recipientPublicKeysDecimalFromPrivateAddress(
       input.privateAddressStpl1,
     ) as [string, string],
+    nkCommit: input.sdk.nullifierKeyCommitmentFromSpendScalarDecimal(
+      scalarHexToFrDecimal(input.ownerSpendScalarHex),
+    ),
   };
 }
 
@@ -71,7 +76,11 @@ export async function proveDepositTransact(
   const withFee = await appendFeeOutputSlot({
     deposits: [userDepositSlot(input)],
     tokenAddress: input.tokenAddress,
-    buildAlignedDepositSlot: input.buildAlignedDepositSlot,
+    buildAlignedDepositSlot: (slot) =>
+      input.buildAlignedDepositSlot({
+        ...slot,
+        ownerSpendScalarHex: input.ownerSpendScalarHex,
+      }),
     ...(input.feeOutput ? { feeOutput: input.feeOutput } : {}),
   });
   const audit = buildPoolTransactionAuditParameters({

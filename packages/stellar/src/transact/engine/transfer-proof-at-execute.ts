@@ -63,6 +63,7 @@ async function buildSingleTransferProofAtExecute(input: {
   prepared: StellarPreparedOperation;
   environment: StellarTransactEnvironment;
   recipientPrivateAddressStpl1: string;
+  recipientNkCommitDecimal?: string;
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
 }) {
@@ -90,6 +91,9 @@ async function buildSingleTransferProofAtExecute(input: {
       }),
       transferStroops: input.prepared.intent.amount,
       recipientPrivateAddressStpl1: context.recipientPrivateAddressStpl1,
+      ...(input.recipientNkCommitDecimal
+        ? { recipientNkCommitDecimal: input.recipientNkCommitDecimal }
+        : {}),
       selfPrivateAddressStpl1ForChange: readChangeRecipient(input, changeStroops),
       tokenAddress: context.tokenAddress,
       ...proofEscrowFields(input),
@@ -103,6 +107,7 @@ async function buildDualTransferProofAtExecute(input: {
   prepared: StellarPreparedOperation;
   environment: StellarTransactEnvironment;
   recipientPrivateAddressStpl1: string;
+  recipientNkCommitDecimal?: string;
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
 }) {
@@ -132,6 +137,9 @@ async function buildDualTransferProofAtExecute(input: {
       }),
       transferStroops: input.prepared.intent.amount,
       recipientPrivateAddressStpl1: context.recipientPrivateAddressStpl1,
+      ...(input.recipientNkCommitDecimal
+        ? { recipientNkCommitDecimal: input.recipientNkCommitDecimal }
+        : {}),
       selfPrivateAddressStpl1ForChange: readChangeRecipient(input, changeStroops),
       tokenAddress: context.tokenAddress,
       ...proofEscrowFields(input),
@@ -145,6 +153,7 @@ export async function buildTransferProofAtExecute(input: {
   prepared: StellarPreparedOperation;
   environment: StellarTransactEnvironment;
   recipientPrivateAddressStpl1: string;
+  recipientNkCommitDecimal?: string;
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
 }) {

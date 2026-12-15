@@ -8,6 +8,7 @@ export {
   createStellarNoteDeriver,
   type BoundStellarNotes,
   type NoteOpening,
+  serviceOwnerScalar,
   type StellarNoteDeriver,
   type StellarNoteDeriverConfig,
 } from './notes/index.js';

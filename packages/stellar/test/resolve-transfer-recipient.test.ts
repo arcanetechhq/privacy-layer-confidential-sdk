@@ -2,6 +2,12 @@ import { Buffer } from 'buffer';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveTransferRecipientFromChain } from '../src/contracts/registry/resolve-transfer-recipient.js';
 import type { StellarContractContext } from '../src/contracts/contract-context.js';
+import {
+  configurePrivacyPoolService,
+  type PrivacyPoolService,
+} from '../src/transact/pool/singleton.js';
+
+const NK_COMMIT = Buffer.from('33'.repeat(32), 'hex');
 
 const UNREGISTERED_G = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 const DERIVED_STPL1 = 'stpl1escrowderivedaddress';
@@ -22,7 +28,7 @@ vi.mock(
           recipientLo: '2',
           recipientStellarAddress: input.recipientStellarAddress,
           privateAddressStpl1: DERIVED_STPL1,
-          scalarHex: 'aa'.repeat(32),
+          scalarHex: `01${'00'.repeat(31)}`,
         }),
       ),
     };
@@ -44,6 +50,7 @@ function contractContext(): StellarContractContext {
               owner: 'G-REGISTERED',
               public_key_x: Buffer.from('11'.repeat(32), 'hex'),
               public_key_y: Buffer.from('22'.repeat(32), 'hex'),
+              nk_commit: NK_COMMIT,
               updated_at_ledger: 42,
             },
           };
@@ -68,6 +75,11 @@ describe('resolveTransferRecipientFromChain', () => {
   });
 
   it('derives an escrow recipient for an unregistered G-address', async () => {
+    configurePrivacyPoolService({
+      getInitializedSdk: async () => ({
+        nullifierKeyCommitmentFromSpendScalarDecimal: () => '77',
+      }),
+    } as unknown as PrivacyPoolService);
     const resolved = await resolveTransferRecipientFromChain({
       contractContext: contractContext(),
       recipientStellarAddress: UNREGISTERED_G,
@@ -75,6 +87,7 @@ describe('resolveTransferRecipientFromChain', () => {
     });
     expect(resolved.recipientStellarAddress).toBe(UNREGISTERED_G);
     expect(resolved.recipientPrivateAddressStpl1).toBe(DERIVED_STPL1);
+    expect(resolved.recipientNkCommitDecimal).toBe('77');
     expect(resolved.escrowSend).toEqual({
       nonceDecimal: '0',
       recipientHi: '1',

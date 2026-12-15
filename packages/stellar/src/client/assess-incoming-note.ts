@@ -31,6 +31,7 @@ export type AssessIncomingNotePorts = {
   calculateNullifierHash: (
     nullifier: string,
     privKeyScalarDecimal: string,
+    commitmentDecimal: string,
   ) => Promise<string>;
   isNullifierConsumed: (nullifierHashHex: string) => Promise<boolean>;
 };
@@ -92,6 +93,7 @@ export async function assessIncomingNote(input: {
   const nullifierHashHex = await input.ports.calculateNullifierHash(
     input.note.nullifier,
     privKeyScalarDecimalFromRecipientScalarHex(input.privKeyScalarHex),
+    commitmentDecimal,
   );
   const consumed = await input.ports.isNullifierConsumed(nullifierHashHex);
   if (consumed) {

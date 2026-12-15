@@ -7,16 +7,57 @@ import { ciphertextArtifactsFromProof } from '../../pool/proof-types.js';
 import { buildPrivateRecordFromDeposit } from '../../private-address/record-coin.js';
 import {
   enrichPreparedOperation,
+  ensureSenderPrivKeyScalarHex,
   resolveTokenContractId,
   resolveWalletPublicKey,
 } from './shared.js';
 import { quoteFeeOutputForPrepared } from '../../fees/quote-fee-output-for-prepared.js';
+import { withCircuitCommitment } from '../../proofs/circuit-commitment.js';
 import {
   configuredNonceSpread,
   zkConfigNonceForFeeBearingKind,
 } from '../../fees/zk-config-nonce-for-kind.js';
 
 const STROOPS_PER_UNIT = 10_000_000n;
+
+async function proveAlignedDeposit(input: {
+  parameters: {
+    prepared: StellarPreparedOperation;
+    environment: StellarTransactEnvironment;
+    poolService: PrivacyPoolService;
+    walletPublicKey: string;
+    tokenAddress: string;
+  };
+  aligned: Awaited<ReturnType<PrivacyPoolService['createAlignedShieldCoinData']>>;
+  instructed: bigint;
+  feeOutput: Awaited<ReturnType<typeof quoteFeeOutputForPrepared>>;
+}) {
+  const { parameters, aligned } = input;
+  const poolClient = readPoolClientFactory(parameters.environment)({
+    contractId: parameters.environment.network.poolContract,
+    walletPublicKey: parameters.walletPublicKey,
+    networkPassphrase: parameters.environment.network.networkPassphrase,
+    sorobanRpcUrl: parameters.environment.network.rpcUrl,
+  });
+  const merkleTx = await measureStage('merkleRoot', () => poolClient.get_merkle_root());
+  const ownerSpendScalarHex = await ensureSenderPrivKeyScalarHex(
+    parameters.environment,
+    parameters.prepared.intent.to,
+    parameters.walletPublicKey,
+  );
+  return measureStage('prove', () =>
+    parameters.poolService.prepareDepositTransactProof({
+      privateAddressStpl1: parameters.prepared.intent.to,
+      coin: aligned.coin,
+      depositScalarHex: aligned.depositScalarHex,
+      ownerSpendScalarHex,
+      merkleRootBytes: merkleTx.result,
+      tokenAddress: parameters.tokenAddress,
+      publicDepositStroops: input.instructed,
+      ...(input.feeOutput ? { feeOutput: input.feeOutput } : {}),
+    }),
+  );
+}
 
 async function createAlignedDepositWithProof(parameters: {
   prepared: StellarPreparedOperation;
@@ -40,25 +81,19 @@ async function createAlignedDepositWithProof(parameters: {
       tokenAddress: parameters.tokenAddress,
     }),
   );
-  const poolClient = readPoolClientFactory(parameters.environment)({
-    contractId: parameters.environment.network.poolContract,
-    walletPublicKey: parameters.walletPublicKey,
-    networkPassphrase: parameters.environment.network.networkPassphrase,
-    sorobanRpcUrl: parameters.environment.network.rpcUrl,
+  const proof = await proveAlignedDeposit({
+    parameters,
+    aligned,
+    instructed,
+    feeOutput,
   });
-  const merkleTx = await measureStage('merkleRoot', () => poolClient.get_merkle_root());
-  const proof = await measureStage('prove', () =>
-    parameters.poolService.prepareDepositTransactProof({
-      privateAddressStpl1: parameters.prepared.intent.to,
-      coin: aligned.coin,
-      depositScalarHex: aligned.depositScalarHex,
-      merkleRootBytes: merkleTx.result,
-      tokenAddress: parameters.tokenAddress,
-      publicDepositStroops: instructed,
-      ...(feeOutput ? { feeOutput } : {}),
-    }),
+  const sdk = await parameters.poolService.getInitializedSdk();
+  return withCircuitCommitment(
+    { ...aligned, proof },
+    proof.public_hex,
+    sdk.getLayout().nIns,
+    0,
   );
-  return { ...aligned, proof };
 }
 
 export async function prepareDepositOperation(

@@ -91,15 +91,13 @@ export function prepareEscrowSweepOperation(
     claimantAddress: input.claimantAddress,
   });
   const walletPublicKey = input.walletPublicKey.trim();
-  const registeredPrivateAddress = requireRegisteredPrivateAddress(
-    input.registeredPrivateAddress,
-  );
+  requireRegisteredPrivateAddress(input.registeredPrivateAddress);
   const amount = BigInt(input.reconstructed.coin.value);
   return {
     kind: 'transfer',
     intent: {
       from: input.reconstructed.privateAddressStpl1,
-      to: registeredPrivateAddress,
+      to: input.claimantAddress.trim(),
       asset: input.asset,
       amount,
       disclosure: PRIVATE_DISCLOSURE,

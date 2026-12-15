@@ -37,24 +37,29 @@ export function depositFrom(
     asset: context.notes.asset,
     applicationId: context.notes.applicationId,
     recipientPublicKeys: opened.ownerPub,
+    ...(opened.nkCommit === '0' ? {} : { nkCommit: opened.nkCommit }),
     accumulator: opened.accumulator,
-  };
+  } as AccumulatorDeposit;
 }
 
 export function feeDeposit(
   context: SlotContext,
-  collector: string,
-  amount: bigint,
+  fee: {
+    readonly collector: string;
+    readonly amount: bigint;
+    readonly nkCommit: string;
+  },
 ): AccumulatorDeposit {
   return {
-    value: amount.toString(),
+    value: fee.amount.toString(),
     nullifier: context.notes.freshNullifier(),
     ephemeralKeyScalar: context.notes.freshEphemeral(),
     asset: context.notes.asset,
     applicationId: context.notes.applicationId,
-    recipientPublicKeys: recipientPublicKeysDecimalFromStealthAddress(collector),
+    recipientPublicKeys: recipientPublicKeysDecimalFromStealthAddress(fee.collector),
+    nkCommit: fee.nkCommit,
     accumulator: '0',
-  };
+  } as AccumulatorDeposit;
 }
 
 export function pinnedOutputDeposits(

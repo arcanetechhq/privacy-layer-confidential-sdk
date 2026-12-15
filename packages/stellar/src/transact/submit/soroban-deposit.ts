@@ -13,6 +13,7 @@ export interface SubmitSorobanDepositInput {
   privateAddressStpl1: string;
   coin: CoinData;
   depositScalarHex: string;
+  ownerSpendScalarHex: string;
   tokenAddress: string;
   networkPassphrase: string;
   sorobanRpcUrl: string;
@@ -36,6 +37,7 @@ export async function submitSorobanDeposit(
     privateAddressStpl1: input.privateAddressStpl1,
     coin: input.coin,
     depositScalarHex: input.depositScalarHex,
+    ownerSpendScalarHex: input.ownerSpendScalarHex,
     merkleRootBytes: merkleRootBuffer,
     tokenAddress: input.tokenAddress,
   });

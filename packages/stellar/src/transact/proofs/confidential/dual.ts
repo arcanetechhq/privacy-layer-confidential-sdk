@@ -45,6 +45,7 @@ type PrepareConfidentialTransferProofDualParameters = {
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
+  recipientNkCommitDecimal?: string;
 };
 
 type PrepareConfidentialTransferProofDualResult = {
@@ -198,6 +199,9 @@ async function buildDualTransferProofContext(
     stateRoot: legA.witness.stateRoot,
     ...confidentialEscrowFields(parameters),
     ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+    ...(parameters.recipientNkCommitDecimal
+      ? { recipientNkCommitDecimal: parameters.recipientNkCommitDecimal }
+      : {}),
   });
   return { legA, legB, applicationId, ...transferInputs };
 }

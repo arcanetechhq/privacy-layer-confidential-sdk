@@ -75,7 +75,7 @@ describe('merkleSnapshotToStateFile', () => {
         merkleRootHex: 'root-a',
         nodes: [{ level: 1, index: 0, value: '1' }],
       }),
-    ).toEqual({ commitments: ['1', '2'] });
+    ).toEqual({ commitments: ['1', '2'], depth: 31 });
     expect(
       merkleSnapshotToStateFile({
         commitments: ['1', '2'],

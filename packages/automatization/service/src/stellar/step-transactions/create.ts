@@ -42,6 +42,7 @@ export interface StellarStepTransactionsConfig {
   readonly zkConfigNonce: bigint;
   readonly zkArtifactBaseUrl?: string;
   readonly ensureNoteOwners?: (owners: NoteOwners) => Promise<void>;
+  readonly resolveFeeNk?: (collector: string) => Promise<string>;
 }
 
 export interface StellarStepTransactions {
@@ -89,6 +90,9 @@ function openContext(config: StellarStepTransactionsConfig, serviceAccount: stri
       ...(config.ensureNoteOwners === undefined
         ? {}
         : { ensureNoteOwners: config.ensureNoteOwners }),
+      ...(config.resolveFeeNk === undefined
+        ? {}
+        : { resolveFeeNk: config.resolveFeeNk }),
     };
   };
   return { server, read: () => (pending ??= build()) };

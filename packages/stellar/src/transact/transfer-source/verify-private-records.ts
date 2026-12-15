@@ -1,5 +1,6 @@
 import { executionError, insufficientStateError } from '@arcanetech/privacy-sdk-core';
 import { readNullifierConsumedOnChain } from '../../contracts/pool/pool-domain-service.js';
+import { leafIndexDecimalForCommitment } from '../nullifier/commitment-leaf-index.js';
 import { requireContractContext } from '../../contracts/contract-context.js';
 import { requireCoinNoteFromRecord } from '../private-address/record-coin.js';
 import { getPrivacyPoolService } from '../pool/singleton.js';
@@ -45,13 +46,20 @@ async function readPrivateRecordNullifierSpendStatus(input: {
 }): Promise<{ spent: boolean; nullifierHashHex: string }> {
   const coin = requireCoinNoteFromRecord(input.record);
   const scalarHex = await resolveNullifierSpendScalarHex(input);
-  const nullifierHashHex = await getPrivacyPoolService().calculateNullifierHash(
-    coin.nullifier,
-    privKeyScalarDecimalFromRecipientScalarHex(scalarHex),
-  );
   const contractContext = requireContractContext(input.environment);
   const poolContractId =
     input.poolContractId?.trim() || contractContext.network.poolContract;
+  const leafIndex = await leafIndexDecimalForCommitment({
+    environment: input.environment,
+    poolContractId,
+    walletPublicKey: input.walletPublicKey,
+    commitment: coin.commitment,
+  });
+  const nullifierHashHex = await getPrivacyPoolService().calculateNullifierHash(
+    coin.nullifier,
+    privKeyScalarDecimalFromRecipientScalarHex(scalarHex),
+    leafIndex,
+  );
   const spent = await readNullifierConsumedOnChain({
     contractContext,
     poolContractId,
@@ -96,6 +104,7 @@ export async function assertPrivateRecordsNullifiersAvailable(input: {
   checkNullifierSpent?: (parameters: {
     nullifier: string;
     walletPublicKey: string;
+    commitment?: string;
     privKeyScalarHex?: string;
     privateAddressStpl1?: string;
   }) => Promise<boolean>;
@@ -107,6 +116,7 @@ export async function assertPrivateRecordsNullifiersAvailable(input: {
     const coin = requireCoinNoteFromRecord(record);
     const spent = await input.checkNullifierSpent({
       nullifier: coin.nullifier,
+      commitment: coin.commitment,
       walletPublicKey: input.walletPublicKey,
       ...(record.privateAddress ? { privateAddressStpl1: record.privateAddress } : {}),
     });

@@ -117,12 +117,10 @@ export class PrivacyPoolService {
     ephemeralKeyEncoded: string,
   ): Promise<string> {
     const sdk = await this.getInitializedSdk();
-    const ephemeralKey = decodeDecodedEphemeralKey(ephemeralKeyEncoded);
-    const shared = sdk.sharedSecretFromRecipientPreimage({
+    return sdk.sharedSecretFromRecipientPreimage({
       recipientScalar: recipientScalarHex,
-      ephemeralKey,
-    });
-    return shared.x;
+      ephemeralKey: decodeDecodedEphemeralKey(ephemeralKeyEncoded),
+    }).x;
   }
 
   async buildAlignedDepositSlot(parameters: {
@@ -132,6 +130,9 @@ export class PrivacyPoolService {
     escrowNonce?: string;
     recipientHi?: string;
     recipientLo?: string;
+    ownerSpendScalarHex?: string;
+    ownerSpendScalarDecimal?: string;
+    nkCommitDecimal?: string;
   }) {
     const sdk = await this.getInitializedSdk();
     return buildAlignedDepositSlotForSdk(sdk, this.getApplicationId(), parameters);
@@ -151,6 +152,7 @@ export class PrivacyPoolService {
     privateAddressStpl1: string;
     coin: CoinData;
     depositScalarHex: string;
+    ownerSpendScalarHex: string;
     merkleRootBytes: Buffer;
     tokenAddress: string;
     publicDepositStroops?: bigint;
@@ -165,6 +167,7 @@ export class PrivacyPoolService {
       privateAddressStpl1: parameters.privateAddressStpl1,
       coin: parameters.coin,
       depositScalarHex: parameters.depositScalarHex,
+      ownerSpendScalarHex: parameters.ownerSpendScalarHex,
       merkleRootBytes: parameters.merkleRootBytes,
       tokenAddress: parameters.tokenAddress,
       buildAlignedDepositSlot: (input) => this.buildAlignedDepositSlot(input),
@@ -179,9 +182,10 @@ export class PrivacyPoolService {
   async calculateNullifierHash(
     nullifier: string,
     privKeyScalar: string,
+    leafIndex: string,
   ): Promise<string> {
     const sdk = await this.getInitializedSdk();
-    return sdk.calculateNullifierHash(nullifier, privKeyScalar);
+    return sdk.calculateNullifierHash(nullifier, privKeyScalar, leafIndex);
   }
   async prepareWithdrawTransactProof(parameters: {
     coin: CoinData;
@@ -200,7 +204,11 @@ export class PrivacyPoolService {
     return proveWithdrawTransact({
       sdk,
       applicationId: this.getApplicationId(),
-      buildAlignedDepositSlot: (input) => this.buildAlignedDepositSlot(input),
+      buildAlignedDepositSlot: (input) =>
+        this.buildAlignedDepositSlot({
+          ...input,
+          ownerSpendScalarHex: parameters.privKeyScalarHex,
+        }),
       ...(this.auditPublicKey ? { auditPublicKey: this.auditPublicKey } : {}),
       coin: parameters.coin,
       state: parameters.state,
@@ -232,7 +240,11 @@ export class PrivacyPoolService {
     return proveWithdrawTransactDual({
       sdk,
       applicationId: this.getApplicationId(),
-      buildAlignedDepositSlot: (input) => this.buildAlignedDepositSlot(input),
+      buildAlignedDepositSlot: (input) =>
+        this.buildAlignedDepositSlot({
+          ...input,
+          ownerSpendScalarHex: parameters.privKeyScalarHex,
+        }),
       ...(this.auditPublicKey ? { auditPublicKey: this.auditPublicKey } : {}),
       coinA: parameters.coinA,
       coinB: parameters.coinB,

@@ -39,6 +39,7 @@ export interface PrepareContext extends SlotContext {
   readonly zkConfigNonce: bigint;
   readonly auditPublicKey: FieldPair;
   readonly ensureNoteOwners?: (owners: NoteOwners) => Promise<void>;
+  readonly resolveFeeNk?: (collector: string) => Promise<string>;
 }
 
 export type PreparedStep =
@@ -102,7 +103,11 @@ async function stepSlots(
   );
   if (request.feeNote.amount > 0n) {
     deposits.push(
-      feeDeposit(context, request.feeNote.collector, request.feeNote.amount),
+      feeDeposit(context, {
+        collector: request.feeNote.collector,
+        amount: request.feeNote.amount,
+        nkCommit: await requiredFeeNk(context, request.feeNote.collector),
+      }),
     );
   }
   const unspent = request.unspentNote;
@@ -123,6 +128,16 @@ async function stepSlots(
     throw new Error('The step does not fit the pool circuit');
   }
   return { root, withdraws, deposits };
+}
+
+async function requiredFeeNk(
+  context: PrepareContext,
+  collector: string,
+): Promise<string> {
+  if (context.resolveFeeNk === undefined) {
+    throw new Error('Fee note is missing its nullifier-key commitment');
+  }
+  return context.resolveFeeNk(collector);
 }
 
 function prove(

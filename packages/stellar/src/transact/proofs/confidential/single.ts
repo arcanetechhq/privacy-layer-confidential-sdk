@@ -29,6 +29,7 @@ import {
   spendWithdrawForTransfer,
   transferDepositInputFromProof,
 } from './transfer-spend.js';
+import { withCircuitCommitment } from '../circuit-commitment.js';
 
 type PrepareConfidentialTransferProofParameters = {
   coin: CoinData;
@@ -42,6 +43,7 @@ type PrepareConfidentialTransferProofParameters = {
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
+  recipientNkCommitDecimal?: string;
 };
 
 type PrepareConfidentialTransferProofResult = {
@@ -160,6 +162,42 @@ async function buildTransferProofInputs(parameters: {
   return { witness, withdrawObject, ...depositsBuild };
 }
 
+function committedSingleTransferProof(input: {
+  sdk: InitializedPrivacySdk;
+  applicationId: string;
+  proof: Awaited<ReturnType<typeof proveTransaction>>;
+  recipientSlot: TransferProofInputs['recipientSlot'];
+  changeCoin: TransferProofInputs['changeCoin'];
+  feeCoin: TransferProofInputs['feeCoin'];
+}): PrepareConfidentialTransferProofResult {
+  const inputCount = input.sdk.getLayout().nIns;
+  return {
+    ...input.proof,
+    applicationIdsPlaintext: buildSingleTransferApplicationIds(
+      input.sdk,
+      input.applicationId,
+      input.changeCoin,
+      input.feeCoin,
+    ),
+    recipientCoin: withCircuitCommitment(
+      generatedOutputCoinFromSlot(input.recipientSlot),
+      input.proof.public_hex,
+      inputCount,
+      0,
+    ),
+    ...(input.changeCoin
+      ? {
+          changeCoin: withCircuitCommitment(
+            input.changeCoin,
+            input.proof.public_hex,
+            inputCount,
+            1,
+          ),
+        }
+      : {}),
+  };
+}
+
 export async function prepareConfidentialTransferProof(
   parameters: PrepareConfidentialTransferProofParameters,
 ): Promise<PrepareConfidentialTransferProofResult> {
@@ -191,17 +229,14 @@ export async function prepareConfidentialTransferProof(
     deposits,
     audit,
   });
-  return {
-    ...proof,
-    applicationIdsPlaintext: buildSingleTransferApplicationIds(
-      sdk,
-      applicationId,
-      changeCoin,
-      feeCoin,
-    ),
-    recipientCoin: generatedOutputCoinFromSlot(recipientSlot),
-    ...(changeCoin ? { changeCoin } : {}),
-  };
+  return committedSingleTransferProof({
+    sdk,
+    applicationId,
+    proof,
+    recipientSlot,
+    changeCoin,
+    feeCoin,
+  });
 }
 
 export { prepareConfidentialTransferProofDual } from '../../proofs/confidential/dual.js';

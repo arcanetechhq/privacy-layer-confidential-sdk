@@ -28,6 +28,7 @@ export interface TransferEscrowClaimantLimbs {
 export interface TransferRecipientExecutionContext {
   recipientPrivateAddressStpl1: string;
   recipientStellarAddress?: string;
+  recipientNkCommitDecimal?: string;
   escrowSend?: TransferEscrowSend;
   temporaryRecipientKey?: TransferTemporaryRecipientKey;
 }

@@ -51,6 +51,7 @@ export interface StellarRegistryLookup {
   publicKeyXHex?: string;
   publicKeyYHex?: string;
   updatedAtLedger?: number;
+  nkCommitHex?: string;
   cachedAt?: string;
 }
 

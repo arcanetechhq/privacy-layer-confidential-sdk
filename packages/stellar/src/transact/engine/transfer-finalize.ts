@@ -13,12 +13,35 @@ import {
   zkConfigNonceForFeeBearingKind,
 } from '../fees/zk-config-nonce-for-kind.js';
 
+function stampResolvedRecipientOutput(input: {
+  prepared: StellarPreparedOperation;
+  proof: Awaited<ReturnType<typeof prepareConfidentialTransferProof>>;
+  walletPublicKey: string;
+  recipient: Awaited<ReturnType<typeof resolveTransferRecipientForExecute>>;
+}): void {
+  const privateAddress = input.recipient.recipientPrivateAddressStpl1.trim();
+  stampEscrowOutputRecords({
+    prepared: input.prepared,
+    proof: input.proof,
+    walletPublicKey: input.walletPublicKey,
+    ...(privateAddress ? { escrowSendPrivateAddress: privateAddress } : {}),
+  });
+}
+
 function stampEscrowOutputRecords(input: {
   prepared: StellarPreparedOperation;
   proof: Awaited<ReturnType<typeof prepareConfidentialTransferProof>>;
   walletPublicKey: string;
   escrowSendPrivateAddress?: string;
 }): void {
+  seedEscrowSweepOutputsFromProof({
+    prepared: input.prepared,
+    proof: input.proof,
+    walletPublicKey: input.walletPublicKey,
+    ...(input.escrowSendPrivateAddress
+      ? { privateAddress: input.escrowSendPrivateAddress }
+      : {}),
+  });
   if (input.escrowSendPrivateAddress) {
     const [recipientRecord, ...rest] = input.prepared.outputRecords;
     if (recipientRecord) {
@@ -31,11 +54,6 @@ function stampEscrowOutputRecords(input: {
       ];
     }
   }
-  seedEscrowSweepOutputsFromProof({
-    prepared: input.prepared,
-    proof: input.proof,
-    walletPublicKey: input.walletPublicKey,
-  });
   enrichTransferOutputRecords(input.prepared, input.proof);
 }
 
@@ -43,6 +61,7 @@ function seedEscrowSweepOutputsFromProof(input: {
   prepared: StellarPreparedOperation;
   proof: Awaited<ReturnType<typeof prepareConfidentialTransferProof>>;
   walletPublicKey: string;
+  privateAddress?: string;
 }): void {
   if (
     input.prepared.transactArtifacts?.spendSource !== 'escrow' ||
@@ -54,7 +73,7 @@ function seedEscrowSweepOutputsFromProof(input: {
     {
       id: input.proof.recipientCoin.commitment_hex,
       owner: input.walletPublicKey,
-      privateAddress: input.prepared.intent.to,
+      privateAddress: input.privateAddress?.trim() || input.prepared.intent.to,
       asset: input.prepared.intent.asset,
       amount: input.prepared.intent.amount,
       consumed: false,
@@ -168,6 +187,9 @@ async function runTransferFinalizeSteps(input: {
     prepared: input.prepared,
     environment: input.environment,
     recipientPrivateAddressStpl1: recipient.recipientPrivateAddressStpl1,
+    ...(recipient.recipientNkCommitDecimal
+      ? { recipientNkCommitDecimal: recipient.recipientNkCommitDecimal }
+      : {}),
     ...(recipient.escrowSend ? { escrowSend: recipient.escrowSend } : {}),
     ...(input.prepared.transactArtifacts?.escrowClaimantLimbs
       ? {
@@ -175,13 +197,11 @@ async function runTransferFinalizeSteps(input: {
         }
       : {}),
   });
-  stampEscrowOutputRecords({
+  stampResolvedRecipientOutput({
     prepared: input.prepared,
     proof,
     walletPublicKey: input.walletPublicKey,
-    ...(recipient.escrowSend
-      ? { escrowSendPrivateAddress: recipient.recipientPrivateAddressStpl1 }
-      : {}),
+    recipient,
   });
   return {
     ...buildTransferFinalizeArtifacts({

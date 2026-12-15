@@ -97,6 +97,28 @@ function sweepOutputOwnerFields(parameters: {
   return { sweepOutputOwnerPubX, sweepOutputOwnerPubY };
 }
 
+function optionalTransferDepositFields(parameters: {
+  escrowSend?: TransferEscrowSend;
+  escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
+  feeOutput?: FeeOutputSpec;
+  ownerSpendScalarDecimal?: string;
+  recipientNkCommitDecimal?: string;
+}) {
+  return {
+    ...(parameters.escrowSend ? { escrowSend: parameters.escrowSend } : {}),
+    ...(parameters.escrowClaimantLimbs
+      ? { escrowClaimantLimbs: parameters.escrowClaimantLimbs }
+      : {}),
+    ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+    ...(parameters.ownerSpendScalarDecimal
+      ? { ownerSpendScalarDecimal: parameters.ownerSpendScalarDecimal }
+      : {}),
+    ...(parameters.recipientNkCommitDecimal
+      ? { recipientNkCommitDecimal: parameters.recipientNkCommitDecimal }
+      : {}),
+  };
+}
+
 async function buildTransferDepositsAndPublicInput(parameters: {
   recipientPrivateAddressStpl1: string;
   transferStroops: bigint;
@@ -108,6 +130,8 @@ async function buildTransferDepositsAndPublicInput(parameters: {
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
+  ownerSpendScalarDecimal?: string;
+  recipientNkCommitDecimal?: string;
 }): Promise<{
   recipientSlot: GeneratedOutputCoin;
   deposits: DepositSlot[];
@@ -122,11 +146,7 @@ async function buildTransferDepositsAndPublicInput(parameters: {
       changeStroops: parameters.changeStroops,
       selfPrivateAddressStpl1ForChange: parameters.selfPrivateAddressStpl1ForChange,
       tokenAddress: parameters.tokenAddress,
-      ...(parameters.escrowSend ? { escrowSend: parameters.escrowSend } : {}),
-      ...(parameters.escrowClaimantLimbs
-        ? { escrowClaimantLimbs: parameters.escrowClaimantLimbs }
-        : {}),
-      ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+      ...optionalTransferDepositFields(parameters),
     });
   const publicInput = withTokenAddressPublicInputs(
     {
@@ -157,6 +177,7 @@ export async function buildSenderTransferDepositsAndPublicInput(parameters: {
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
+  recipientNkCommitDecimal?: string;
 }): ReturnType<typeof buildTransferDepositsAndPublicInput> {
   return buildTransferDepositsAndPublicInput({
     recipientPrivateAddressStpl1: parameters.recipientPrivateAddressStpl1,
@@ -168,10 +189,16 @@ export async function buildSenderTransferDepositsAndPublicInput(parameters: {
     privKeyScalar: privKeyScalarDecimalFromRecipientScalarHex(
       parameters.senderPrivKeyScalarHex,
     ),
+    ownerSpendScalarDecimal: privKeyScalarDecimalFromRecipientScalarHex(
+      parameters.senderPrivKeyScalarHex,
+    ),
     ...(parameters.escrowSend ? { escrowSend: parameters.escrowSend } : {}),
     ...(parameters.escrowClaimantLimbs
       ? { escrowClaimantLimbs: parameters.escrowClaimantLimbs }
       : {}),
     ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+    ...(parameters.recipientNkCommitDecimal
+      ? { recipientNkCommitDecimal: parameters.recipientNkCommitDecimal }
+      : {}),
   });
 }

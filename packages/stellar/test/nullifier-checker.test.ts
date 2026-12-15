@@ -39,6 +39,7 @@ describe('createNullifierSpentChecker', () => {
     await expect(
       checker?.({
         nullifier: '11',
+        commitment: '1',
         walletPublicKey: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
       }),
     ).resolves.toBe(false);

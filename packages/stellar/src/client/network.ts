@@ -17,6 +17,7 @@ import {
   type StellarTransactionDetails,
 } from '../rpc/index.js';
 import { getPrivacyPoolService } from '../transact/pool/singleton.js';
+import { leafIndexDecimalForCommitment } from '../transact/nullifier/commitment-leaf-index.js';
 import { privKeyScalarDecimalFromRecipientScalarHex } from '../transact/encoding/priv-key-scalar-from-recipient-hex.js';
 import type {
   StellarTransactEnvironment,
@@ -58,6 +59,7 @@ export async function registerPrivateAddressWithEnvironment(input: {
   owner: StellarAddress;
   walletPublicKey: string;
   privateAddressStpl1: string;
+  spendScalarHex: string;
 }): Promise<StellarTransactionStatus> {
   const environment = requireNetworkEnvironment(input.transactEnvironment);
   const contractContext = requireContractContext(environment);
@@ -66,10 +68,27 @@ export async function registerPrivateAddressWithEnvironment(input: {
     owner: input.owner,
     walletPublicKey: input.walletPublicKey,
     privateAddressStpl1: input.privateAddressStpl1,
+    spendScalarHex: input.spendScalarHex,
   });
   return {
     txHash,
     status: 'pending',
+  };
+}
+
+function registeredRecipientFromLookup(
+  lookup: StellarRegistryLookup,
+  recipientStellarAddress: string,
+): TransferRecipientExecutionContext | undefined {
+  const privateAddress = lookup.privateAddressStpl1?.trim();
+  const nkCommitHex = lookup.nkCommitHex?.trim();
+  if (lookup.status !== 'registered' || !privateAddress || !nkCommitHex) {
+    return undefined;
+  }
+  return {
+    recipientPrivateAddressStpl1: privateAddress,
+    recipientStellarAddress,
+    recipientNkCommitDecimal: BigInt(`0x${nkCommitHex}`).toString(10),
   };
 }
 
@@ -86,14 +105,11 @@ export async function resolveTransferRecipientWithEnvironment(input: {
   const contractContext = requireContractContext(environment);
   const recipientStellarAddress = input.recipientStellarAddress.trim();
   const cachedLookup = await input.readCachedLookup(recipientStellarAddress);
-  if (
-    cachedLookup?.status === 'registered' &&
-    cachedLookup.privateAddressStpl1?.trim()
-  ) {
-    return {
-      recipientPrivateAddressStpl1: cachedLookup.privateAddressStpl1.trim(),
-      recipientStellarAddress,
-    };
+  const cachedRecipient = cachedLookup
+    ? registeredRecipientFromLookup(cachedLookup, recipientStellarAddress)
+    : undefined;
+  if (cachedRecipient) {
+    return cachedRecipient;
   }
   const lookup = await readRegistryLookupFromChain({
     contractContext,
@@ -113,17 +129,25 @@ export async function checkPrivateRecordSpendStatusWithEnvironment(input: {
   transactEnvironment: StellarTransactEnvironment | undefined;
   poolContractId?: string;
   nullifier: string;
+  commitment: string;
   walletPublicKey: string;
   privKeyScalarHex: string;
 }): Promise<{ spent: boolean; nullifierHashHex: string }> {
   const environment = requireNetworkEnvironment(input.transactEnvironment);
   const contractContext = requireContractContext(environment);
+  const poolContractId =
+    input.poolContractId?.trim() || contractContext.network.poolContract;
+  const leafIndex = await leafIndexDecimalForCommitment({
+    environment,
+    poolContractId,
+    walletPublicKey: input.walletPublicKey,
+    commitment: input.commitment,
+  });
   const nullifierHashHex = await getPrivacyPoolService().calculateNullifierHash(
     input.nullifier,
     privKeyScalarDecimalFromRecipientScalarHex(input.privKeyScalarHex),
+    leafIndex,
   );
-  const poolContractId =
-    input.poolContractId?.trim() || contractContext.network.poolContract;
   const spent = await readNullifierConsumedOnChain({
     contractContext,
     poolContractId,
