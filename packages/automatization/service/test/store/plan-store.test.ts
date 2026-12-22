@@ -29,11 +29,11 @@ const prepared: PreparedDeposit = {
   invocation: authorization.invocation,
 };
 
-it('numbers Plans from plan-1 and lists every allocated id', async () => {
+it('lists every saved Plan ID', async () => {
   const store = createMemoryPlanStore();
 
-  expect(await store.allocateId()).toBe('plan-1');
-  expect(await store.allocateId()).toBe('plan-2');
+  await store.savePlan('plan-1', plan);
+  await store.savePlan('plan-2', plan);
   expect(await store.ids()).toEqual(['plan-1', 'plan-2']);
 });
 
@@ -85,7 +85,7 @@ it('composes a store from parts so one part can live elsewhere', async () => {
     deposits,
     unspentNotes: createMemoryUnspentNotes(),
   });
-  const id = await store.allocateId();
+  const id = 'plan-1';
   await store.savePlan(id, plan);
   await store.addDepositAuthorization(id, authorization);
 
@@ -95,7 +95,7 @@ it('composes a store from parts so one part can live elsewhere', async () => {
 
 it('clears every part of the memory store', async () => {
   const store = createMemoryPlanStore();
-  const id = await store.allocateId();
+  const id = 'plan-1';
   await store.savePlan(id, plan);
   await store.addDepositAuthorization(id, authorization);
 
@@ -104,7 +104,6 @@ it('clears every part of the memory store', async () => {
   expect(await store.ids()).toEqual([]);
   await expect(store.read(id)).rejects.toThrow(PlanNotFoundError);
   expect(await store.depositAuthorizations(id)).toEqual([]);
-  expect(await store.allocateId()).toBe('plan-1');
 });
 
 it('owns a note only when the service scalar derives its commitment and nullifier hash', async () => {

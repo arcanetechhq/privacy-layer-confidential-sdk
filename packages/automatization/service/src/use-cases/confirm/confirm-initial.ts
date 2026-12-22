@@ -1,4 +1,5 @@
 import {
+  planId,
   withRows,
   type Deposit,
   type PinnedNote,
@@ -105,7 +106,7 @@ async function saveConfirmedPlan(
   confirmation: PlanConfirmation,
   authorization?: DepositAuthorization,
 ): Promise<string> {
-  const id = await store.allocateId();
+  const id = await planId(plan);
   await store.savePlan(id, plan);
   await store.start(id, confirmation.confirmedAt);
   if (confirmation.acceptedInitialQuote !== undefined) {
