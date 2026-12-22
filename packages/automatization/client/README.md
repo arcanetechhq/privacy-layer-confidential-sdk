@@ -125,7 +125,7 @@ Confirm recomputes the Plan ID from the draft and, after a failed Confirm, reads
 
 ## Recover a lost Confirm
 
-Recompute the Plan ID from the same draft. Read that Plan. A readable Plan ID means Confirm already happened, even if the Initial Deposit is still waiting to execute.
+Find the Plan after a lost Confirm response. Recompute the Plan ID from the same draft. Read that Plan. A readable Plan ID means Confirm already happened, even if the Initial Deposit is still waiting to execute.
 
 ```ts
 import { planId } from '@arcanetech/privacy-sdk-automatization-plan';

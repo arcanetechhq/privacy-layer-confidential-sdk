@@ -11,13 +11,11 @@ import {
   confirm,
   DepositAuthorizationMismatchError,
   insertDeposit,
-  PlanNotFoundError,
   read,
   UnownedNoteError,
   createMemoryPlanStore,
   type ConfirmDependencies,
   type MemoryPlanStore,
-  type PlanStore,
   type DepositAuthorization,
   type FeeQuoteRequest,
   type NoteDeriver,
@@ -221,14 +219,14 @@ it('rejects an earlier composition when the Fee quote is above Free tokens', asy
     },
     sorobanAuthorization: 'earlier-soroban-authorization',
   };
-  const stored = await plansAReadCanFind(dependencies.store);
+  const stored = await dependencies.store.ids();
 
   await expect(confirm(plan, earlier, dependencies)).rejects.toThrow(
     DepositAuthorizationMismatchError,
   );
   expect(service.order).toEqual(['quote']);
   expect(service.submissions).toEqual([]);
-  expect(await plansAReadCanFind(dependencies.store)).toBe(stored);
+  expect(await dependencies.store.ids()).toEqual(stored);
   expect(plan).not.toHaveProperty('id');
 });
 
@@ -387,22 +385,6 @@ it('confirms a later Deposit with no proof and no Deposit authorization', async 
   expect(depositAt(saved, 2).step.interval).toBe(7n);
 });
 
-async function plansAReadCanFind(store: Pick<PlanStore, 'read'>): Promise<number> {
-  let found = 0;
-  for (let number = 1; number <= 30; number += 1) {
-    try {
-      await read(`plan-${String(number)}`, store);
-      found += 1;
-    } catch (error) {
-      if (error instanceof PlanNotFoundError) {
-        return found;
-      }
-      throw error;
-    }
-  }
-  return found;
-}
-
 function planText(plan: Plan): string {
   return JSON.stringify(plan, (_key, value: unknown) =>
     typeof value === 'bigint' ? String(value) : value,
@@ -506,4 +488,29 @@ it('reads a Plan stored under an older sequential Plan ID', async () => {
   await store.savePlan('plan-1', plan);
 
   await expect(read('plan-1', store)).resolves.toEqual(plan);
+});
+
+it('refuses Confirm when the initial Deposit has no pinned output commitments', async () => {
+  const plan: Plan = {
+    noteRandom: 'draft-random',
+    rows: [
+      {
+        kind: 'deposit',
+        amount: 2n,
+        step: {
+          freeTokens: 2n,
+          interval: 0n,
+          pinnedInputs: [],
+          pinnedOutputs: [],
+        },
+      },
+    ],
+  };
+  const service = confirmingService();
+
+  await expect(
+    confirm(plan, authorizationFor(plan), service.dependencies),
+  ).rejects.toThrow('A Plan ID requires initial Deposit pinned output commitments');
+  expect(service.submissions).toEqual([]);
+  expect(await service.dependencies.store.ids()).toEqual([]);
 });
