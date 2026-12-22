@@ -18,6 +18,7 @@ import {
   padWithdrawSlotsToLayout,
 } from '../zk/slots.js';
 import type { ProofResult } from './proof-types.js';
+import { evidenceForPreparedDeposit } from './deposit-spend-binding.js';
 import { appendFeeOutputSlot, type FeeOutputSpec } from '../fees/append-fee-output.js';
 import type { AlignedDepositSlot } from './proof-types.js';
 
@@ -32,6 +33,11 @@ export type PrepareDepositTransactProofInput = {
   tokenAddress: string;
   publicDepositStroops?: bigint;
   feeOutput?: FeeOutputSpec;
+  zkConfigNonce: bigint;
+  spendBinding?: {
+    network: string;
+    poolAddress: string;
+  };
   buildAlignedDepositSlot: (parameters: {
     privateAddressStpl1: string;
     amountStroops: bigint;
@@ -62,6 +68,48 @@ function outputApplicationIds(input: {
   return [input.applicationId];
 }
 
+export type DepositProofRequest = Omit<
+  PrepareDepositTransactProofInput,
+  | 'sdk'
+  | 'zkConfigNonce'
+  | 'applicationId'
+  | 'buildAlignedDepositSlot'
+  | 'auditPublicKey'
+>;
+
+async function finishDepositProof(input: {
+  source: PrepareDepositTransactProofInput;
+  proof: Awaited<
+    ReturnType<PrepareDepositTransactProofInput['sdk']['proveTransaction']>
+  >;
+  deposits: ReturnType<typeof padDepositSlotsToLayout>;
+  stateRoot: string;
+  hasFeeOutput: boolean;
+}): Promise<ProofResult> {
+  const evidence = await evidenceForPreparedDeposit({
+    sdk: input.source.sdk,
+    zkConfigNonce: input.source.zkConfigNonce,
+    stateRootDecimal: input.stateRoot,
+    slots: input.deposits,
+    ...(input.source.auditPublicKey
+      ? { auditPublicKey: input.source.auditPublicKey }
+      : {}),
+    ...input.source.spendBinding,
+  });
+  return {
+    ...input.proof,
+    ...evidence,
+    applicationIdsPlaintext: buildApplicationIdHints({
+      sdk: input.source.sdk,
+      inputIds: [],
+      outputIds: outputApplicationIds({
+        applicationId: input.source.applicationId,
+        hasFeeOutput: input.hasFeeOutput,
+      }),
+    }),
+  };
+}
+
 export async function proveDepositTransact(
   input: PrepareDepositTransactProofInput,
 ): Promise<ProofResult> {
@@ -79,10 +127,12 @@ export async function proveDepositTransact(
     nAuditSlots: input.sdk.getLayout().nAuditSlots,
     ...(input.auditPublicKey ? { auditPublicKey: input.auditPublicKey } : {}),
   });
+  const deposits = padDepositSlotsToLayout(input.sdk, withFee.deposits);
+  const stateRoot = merkleRootBufferToFrDecimal(input.merkleRootBytes);
   const proof = await input.sdk.proveTransaction(
     withTokenAddressPublicInputs(
       {
-        stateRoot: merkleRootBufferToFrDecimal(input.merkleRootBytes),
+        stateRoot,
         privKeyScalar: randomFrDecimal253(),
       },
       input.tokenAddress,
@@ -92,18 +142,14 @@ export async function proveDepositTransact(
       buildPublicDepositLegs(input.tokenAddress, publicDeposit),
     ),
     padWithdrawSlotsToLayout(input.sdk, []),
-    padDepositSlotsToLayout(input.sdk, withFee.deposits),
+    deposits,
     audit,
   );
-  return {
-    ...proof,
-    applicationIdsPlaintext: buildApplicationIdHints({
-      sdk: input.sdk,
-      inputIds: [],
-      outputIds: outputApplicationIds({
-        applicationId: input.applicationId,
-        hasFeeOutput: Boolean(withFee.feeCoin),
-      }),
-    }),
-  };
+  return finishDepositProof({
+    source: input,
+    proof,
+    deposits,
+    stateRoot,
+    hasFeeOutput: Boolean(withFee.feeCoin),
+  });
 }

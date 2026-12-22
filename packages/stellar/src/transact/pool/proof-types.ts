@@ -16,6 +16,7 @@ export type ProofResult = {
   applicationIdsPlaintext: KytApplicationIdHints;
   ciphertext_hex?: string;
   output_note_ephemeral_scalars?: string[];
+  spendBindingEvidenceHex?: string;
 };
 
 export type ProofWithChange = ProofResult & {

@@ -9,7 +9,6 @@ import {
   proveWithdrawTransact,
   proveWithdrawTransactDual,
 } from '../proofs/withdraw/transact-proof.js';
-import { Buffer } from 'buffer';
 import { resolvePoolApplicationId } from '../audit/parameters.js';
 import type { StellarBrowserAssets } from '../../types.js';
 import {
@@ -30,7 +29,10 @@ import {
   configuredNonceSpread,
   zkConfigNonceForFeeBearingKind,
 } from '../fees/zk-config-nonce-for-kind.js';
-import { proveDepositTransact } from '../pool/prepare-deposit-proof.js';
+import {
+  proveDepositTransact,
+  type DepositProofRequest,
+} from '../pool/prepare-deposit-proof.js';
 
 export class PrivacyPoolService {
   private readonly sdks = new Map<string, PrivacyPoolSDK>();
@@ -147,20 +149,14 @@ export class PrivacyPoolService {
     return { commitment_hex, coin, depositScalarHex, precommitementHex };
   }
 
-  async prepareDepositTransactProof(parameters: {
-    privateAddressStpl1: string;
-    coin: CoinData;
-    depositScalarHex: string;
-    merkleRootBytes: Buffer;
-    tokenAddress: string;
-    publicDepositStroops?: bigint;
-    feeOutput?: FeeOutputSpec;
-  }): Promise<ProofResult> {
-    const sdk = await this.getInitializedSdk(
-      this.feeBearingZkConfigNonce({ kind: 'deposit' }),
-    );
+  async prepareDepositTransactProof(
+    parameters: DepositProofRequest,
+  ): Promise<ProofResult> {
+    const zkConfigNonce = this.feeBearingZkConfigNonce({ kind: 'deposit' });
+    const sdk = await this.getInitializedSdk(zkConfigNonce);
     return proveDepositTransact({
       sdk,
+      zkConfigNonce,
       applicationId: this.getApplicationId(),
       privateAddressStpl1: parameters.privateAddressStpl1,
       coin: parameters.coin,
@@ -173,6 +169,7 @@ export class PrivacyPoolService {
         ? {}
         : { publicDepositStroops: parameters.publicDepositStroops }),
       ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+      ...(parameters.spendBinding ? { spendBinding: parameters.spendBinding } : {}),
     });
   }
 
@@ -193,10 +190,10 @@ export class PrivacyPoolService {
     changePrivateAddressStpl1: string | undefined;
     tokenAddress: string;
     feeOutput?: FeeOutputSpec;
+    spendBinding?: { network: string; poolAddress: string };
   }): Promise<ProofWithChange> {
-    const sdk = await this.getInitializedSdk(
-      this.feeBearingZkConfigNonce({ kind: 'withdraw' }),
-    );
+    const zkConfigNonce = this.feeBearingZkConfigNonce({ kind: 'withdraw' });
+    const sdk = await this.getInitializedSdk(zkConfigNonce);
     return proveWithdrawTransact({
       sdk,
       applicationId: this.getApplicationId(),
@@ -210,7 +207,9 @@ export class PrivacyPoolService {
       withdrawAmountStroops: parameters.withdrawAmountStroops,
       changePrivateAddressStpl1: parameters.changePrivateAddressStpl1,
       tokenAddress: parameters.tokenAddress,
+      zkConfigNonce,
       ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+      ...(parameters.spendBinding ? { spendBinding: parameters.spendBinding } : {}),
     });
   }
   async prepareWithdrawTransactProofDual(parameters: {
@@ -225,10 +224,10 @@ export class PrivacyPoolService {
     changePrivateAddressStpl1: string | undefined;
     tokenAddress: string;
     feeOutput?: FeeOutputSpec;
+    spendBinding?: { network: string; poolAddress: string };
   }): Promise<ProofWithChange> {
-    const sdk = await this.getInitializedSdk(
-      this.feeBearingZkConfigNonce({ kind: 'withdraw' }),
-    );
+    const zkConfigNonce = this.feeBearingZkConfigNonce({ kind: 'withdraw' });
+    const sdk = await this.getInitializedSdk(zkConfigNonce);
     return proveWithdrawTransactDual({
       sdk,
       applicationId: this.getApplicationId(),
@@ -244,7 +243,9 @@ export class PrivacyPoolService {
       withdrawAmountStroops: parameters.withdrawAmountStroops,
       changePrivateAddressStpl1: parameters.changePrivateAddressStpl1,
       tokenAddress: parameters.tokenAddress,
+      zkConfigNonce,
       ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+      ...(parameters.spendBinding ? { spendBinding: parameters.spendBinding } : {}),
     });
   }
 }

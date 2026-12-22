@@ -19,16 +19,14 @@ import type { FeeOutputSpec } from '../../fees/append-fee-output.js';
 import { buildPoolTransactionAuditParameters } from '../../audit/parameters.js';
 import {
   buildWithdrawPublicInput,
-  prepareDualWithdrawProofInputs,
   type AlignedDepositSlotBuilder,
-  type DualWithdrawProofParameters,
-  type WithdrawChangeCoin,
 } from '../../proofs/withdraw/helpers.js';
 import {
   withdrawDepositsWithFee,
   withdrawOutputApplicationIds,
 } from '../../proofs/withdraw/fee-deposits.js';
-import type { KytApplicationIdHints } from '../../pool/proof-types.js';
+import type { ProofWithChange } from '../../pool/proof-types.js';
+import { withdrawSpendEvidence } from './dual-transact.js';
 import { privKeyScalarDecimalFromRecipientScalarHex } from '../../encoding/priv-key-scalar-from-recipient-hex.js';
 
 function validateSingleWithdrawAmounts(
@@ -150,6 +148,7 @@ async function prepareSingleWithdrawProofInputs(
     changeCoin,
     feeCoin,
     publicInput,
+    stateRoot: witness.stateRoot,
     audit: buildPoolTransactionAuditParameters({
       applicationId: parameters.applicationId,
       nAuditSlots: parameters.sdk.getLayout().nAuditSlots,
@@ -160,7 +159,7 @@ async function prepareSingleWithdrawProofInputs(
   };
 }
 
-export async function proveWithdrawTransact(parameters: {
+type ProveSingleWithdrawInput = {
   sdk: PrivacyPoolSDK;
   applicationId: string;
   buildAlignedDepositSlot: AlignedDepositSlotBuilder;
@@ -174,78 +173,41 @@ export async function proveWithdrawTransact(parameters: {
   tokenAddress: string;
   auditPublicKey?: [string, string];
   feeOutput?: FeeOutputSpec;
-}): Promise<{
-  proof_hex: string;
-  public_hex: string;
-  ciphertext_hex?: string;
-  output_note_ephemeral_scalars?: string[];
-  applicationIdsPlaintext: KytApplicationIdHints;
-  changeCoin?: WithdrawChangeCoin;
-}> {
-  const { primaryWithdraw, deposits, changeCoin, feeCoin, publicInput, audit } =
-    await prepareSingleWithdrawProofInputs(parameters);
+  zkConfigNonce?: bigint;
+  spendBinding?: { network: string; poolAddress: string };
+};
+
+export async function proveWithdrawTransact(
+  parameters: ProveSingleWithdrawInput,
+): Promise<ProofWithChange> {
+  const prepared = await prepareSingleWithdrawProofInputs(parameters);
   const proof = await proveSingleWithdrawTransaction({
     sdk: parameters.sdk,
-    publicInput,
-    audit,
-    primaryWithdraw,
-    deposits,
+    publicInput: prepared.publicInput,
+    audit: prepared.audit,
+    primaryWithdraw: prepared.primaryWithdraw,
+    deposits: prepared.deposits,
     tokenAddress: parameters.tokenAddress,
     withdrawAmountStroops: parameters.withdrawAmountStroops,
   });
   return {
     ...proof,
+    ...(await withdrawSpendEvidence(parameters, {
+      stateRoot: prepared.stateRoot,
+      deposits: prepared.deposits,
+      withdraws: [prepared.primaryWithdraw],
+    })),
     applicationIdsPlaintext: buildApplicationIdHints({
       sdk: parameters.sdk,
       inputIds: [parameters.applicationId],
       outputIds: withdrawOutputApplicationIds({
         applicationId: parameters.applicationId,
-        hasChange: Boolean(changeCoin),
-        hasFeeOutput: Boolean(feeCoin),
+        hasChange: Boolean(prepared.changeCoin),
+        hasFeeOutput: Boolean(prepared.feeCoin),
       }),
     }),
-    ...(changeCoin ? { changeCoin } : {}),
+    ...(prepared.changeCoin ? { changeCoin: prepared.changeCoin } : {}),
   };
 }
 
-export async function proveWithdrawTransactDual(
-  parameters: DualWithdrawProofParameters & { applicationId: string },
-): Promise<{
-  proof_hex: string;
-  public_hex: string;
-  ciphertext_hex?: string;
-  output_note_ephemeral_scalars?: string[];
-  applicationIdsPlaintext: KytApplicationIdHints;
-  changeCoin?: WithdrawChangeCoin;
-}> {
-  const { publicInput, audit, withdrawLegs, deposits, changeCoin, feeCoin } =
-    await prepareDualWithdrawProofInputs(parameters);
-  const proof = await parameters.sdk.proveTransaction(
-    publicInput as unknown as Parameters<typeof parameters.sdk.proveTransaction>[0],
-    padPublicLegsToLayout(
-      parameters.sdk,
-      buildPublicWithdrawLegs(
-        parameters.tokenAddress,
-        parameters.withdrawAmountStroops.toString(),
-      ),
-    ),
-    padWithdrawSlotsToLayout(parameters.sdk, withdrawLegs),
-    padDepositSlotsToLayout(parameters.sdk, deposits),
-    audit,
-  );
-  return {
-    ...proof,
-    applicationIdsPlaintext: buildApplicationIdHints({
-      sdk: parameters.sdk,
-      inputIds: [audit.applicationId, audit.applicationId],
-      outputIds: withdrawOutputApplicationIds({
-        applicationId: audit.applicationId,
-        hasChange: Boolean(changeCoin),
-        hasFeeOutput: Boolean(feeCoin),
-      }),
-    }),
-    ...(changeCoin ? { changeCoin } : {}),
-  };
-}
-
-export { type AlignedDepositSlotBuilder } from '../../proofs/withdraw/helpers.js';
+export { proveWithdrawTransactDual } from './dual-transact.js';

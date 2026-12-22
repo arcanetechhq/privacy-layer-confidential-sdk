@@ -100,6 +100,9 @@ function requestDepositKytPassage(input: {
     ...(input.artifacts.zkConfigNonce === undefined
       ? {}
       : { zkConfigNonce: input.artifacts.zkConfigNonce }),
+    ...(input.artifacts.spendBindingEvidence
+      ? { spendBindingEvidence: input.artifacts.spendBindingEvidence }
+      : {}),
     networkPassphrase: input.environment.network.networkPassphrase,
     sorobanRpcUrl: input.environment.network.rpcUrl,
     transactEnvironment: input.environment,
@@ -123,6 +126,9 @@ async function submitPreparedPoolTransact(
     ...(artifacts.zkConfigNonce === undefined
       ? {}
       : { zkConfigNonce: artifacts.zkConfigNonce }),
+    ...(artifacts.spendBindingEvidence
+      ? { spendBindingEvidence: artifacts.spendBindingEvidence }
+      : {}),
     networkPassphrase: environment.network.networkPassphrase,
     sorobanRpcUrl: environment.network.rpcUrl,
     transactEnvironment: environment,

@@ -94,6 +94,10 @@ async function buildSingleTransferProofAtExecute(input: {
       tokenAddress: context.tokenAddress,
       ...proofEscrowFields(input),
       ...(feeOutput ? { feeOutput } : {}),
+      spendBinding: {
+        network: input.environment.network.id,
+        poolAddress: input.environment.network.poolContract,
+      },
     }),
   );
   return { context, proof };
@@ -136,6 +140,10 @@ async function buildDualTransferProofAtExecute(input: {
       tokenAddress: context.tokenAddress,
       ...proofEscrowFields(input),
       ...(feeOutput ? { feeOutput } : {}),
+      spendBinding: {
+        network: input.environment.network.id,
+        poolAddress: input.environment.network.poolContract,
+      },
     }),
   );
   return { context, proof };
