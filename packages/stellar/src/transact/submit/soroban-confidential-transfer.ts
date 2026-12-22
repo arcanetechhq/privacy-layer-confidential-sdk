@@ -15,6 +15,7 @@ export interface SubmitSorobanConfidentialTransferInput {
   outputNoteEphemeralScalars?: string[];
   applicationIdsPlaintext?: KytApplicationIdHints;
   zkConfigNonce?: bigint;
+  spendBindingEvidence?: string;
   networkPassphrase: string;
   sorobanRpcUrl: string;
   transactEnvironment: StellarTransactEnvironment;
@@ -69,6 +70,9 @@ function requestTransferKytPassage(input: SubmitSorobanConfidentialTransferInput
     ...(input.zkConfigNonce === undefined
       ? {}
       : { zkConfigNonce: input.zkConfigNonce }),
+    ...(input.spendBindingEvidence
+      ? { spendBindingEvidence: input.spendBindingEvidence }
+      : {}),
     networkPassphrase: input.networkPassphrase,
     sorobanRpcUrl: input.sorobanRpcUrl,
     transactEnvironment: input.transactEnvironment,

@@ -23,6 +23,7 @@ function requirePreparedArtifacts(
   | 'escrowAuthorization'
   | 'ciphertextBytes'
   | 'outputNoteEphemeralScalars'
+  | 'spendBindingEvidence'
 > {
   const artifacts = prepared.transactArtifacts;
   if (
@@ -37,6 +38,9 @@ function requirePreparedArtifacts(
     publicSignals: artifacts.publicHex,
     applicationIdHints: artifacts.applicationIdsPlaintext,
     ...(artifacts.ciphertextHex ? { ciphertextBytes: artifacts.ciphertextHex } : {}),
+    ...(artifacts.spendBindingEvidence
+      ? { spendBindingEvidence: artifacts.spendBindingEvidence }
+      : {}),
     ...(artifacts.outputNoteEphemeralScalars
       ? { outputNoteEphemeralScalars: artifacts.outputNoteEphemeralScalars }
       : {}),
