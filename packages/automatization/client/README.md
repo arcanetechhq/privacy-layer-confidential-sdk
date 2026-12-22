@@ -119,6 +119,8 @@ const saved = await client.confirm(plan, sorobanAuthorization);
 const loaded = await client.read(saved.id);
 ```
 
+Confirm recomputes the Plan ID from the draft and, after a failed Confirm, reads that Plan. `read` throws `PlanNotFoundError` when the Plan is missing. Confirm HTTP 400 that is not recovered throws `ConfirmValidationError` with the service reason.
+
 `reviseFreeTokens`, `insertDeposit`, `moveDepositAmount`, and `replaceStepInterval` return the next Plan. `initialDepositInvocation` returns the invocation for a draft Plan. It throws `Missing deposit invocation` when no Deposit is due. `depositToSign` returns the invocation for a saved Plan. A missing result means no Deposit is due. Both wait for the proof. Pass `pollIntervalMs` and `pollAttempts` to `createPlanClient` to change the wait from 1000 milliseconds and 180 reads. A failed proof throws the service reason, or `Proof failed` when that reason is empty. The wait throws `Proof generation timed out` when the reads run out. When the service is submitting to a pool, the invocation also includes `authEntries`. `authorizeDeposit` sends the signature. The client does not receive a stored authorization.
 
 ## Sign a Deposit
