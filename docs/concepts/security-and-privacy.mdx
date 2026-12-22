@@ -68,7 +68,7 @@ Private disclosure fields are not published as plaintext on-chain; interpretatio
 
 ## KYT and passage registry
 
-When KYT is configured on the Stellar client, the SDK may submit a **passage inspect** request before submission. High-level payload contents include hashed public signals and passage metadata — not local note secrets.
+When KYT is configured on the Stellar client, the SDK may submit a **passage inspect** request before submission. High-level payload contents include hashed public signals, passage metadata, and encrypted spend evidence for enrolled pools — not local note secrets.
 
 The integration **fails closed**: if compliance rejects the passage, execute stops before submission.
 

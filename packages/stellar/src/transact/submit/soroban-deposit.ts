@@ -21,6 +21,27 @@ export interface SubmitSorobanDepositInput {
   transactEnvironment: StellarTransactEnvironment;
 }
 
+function requestDepositInspection(
+  input: SubmitSorobanDepositInput,
+  proof: Awaited<ReturnType<PrivacyPoolService['prepareDepositTransactProof']>>,
+  ciphertext: ReturnType<typeof ciphertextArtifactsFromProof>,
+) {
+  return requestKytPassageForPoolInteraction({
+    owner: input.walletPublicKey,
+    poolContract: input.contractId,
+    proofHex: proof.proof_hex,
+    publicHex: proof.public_hex,
+    applicationIdsPlaintext: proof.applicationIdsPlaintext,
+    ...(proof.spendBindingEvidenceHex === undefined
+      ? {}
+      : { spendBindingEvidence: proof.spendBindingEvidenceHex }),
+    ...ciphertext,
+    networkPassphrase: input.networkPassphrase,
+    sorobanRpcUrl: input.sorobanRpcUrl,
+    transactEnvironment: input.transactEnvironment,
+  });
+}
+
 export async function submitSorobanDeposit(
   input: SubmitSorobanDepositInput,
 ): Promise<string> {
@@ -40,20 +61,13 @@ export async function submitSorobanDeposit(
     ownerSpendScalarHex: input.ownerSpendScalarHex,
     merkleRootBytes: merkleRootBuffer,
     tokenAddress: input.tokenAddress,
+    spendBinding: {
+      network: input.transactEnvironment.network.id,
+      poolAddress: input.contractId,
+    },
   });
   const ciphertext = ciphertextArtifactsFromProof(proof);
-
-  const approval = await requestKytPassageForPoolInteraction({
-    owner: input.walletPublicKey,
-    poolContract: input.contractId,
-    proofHex: proof.proof_hex,
-    publicHex: proof.public_hex,
-    applicationIdsPlaintext: proof.applicationIdsPlaintext,
-    ...ciphertext,
-    networkPassphrase: input.networkPassphrase,
-    sorobanRpcUrl: input.sorobanRpcUrl,
-    transactEnvironment: input.transactEnvironment,
-  });
+  const approval = await requestDepositInspection(input, proof, ciphertext);
   return submitPoolTransact({
     contractClient: poolClient,
     contractId: input.contractId,

@@ -1,5 +1,6 @@
 import type { CoinData, StateFile } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { getPrivacyPoolService } from '../../pool/singleton.js';
+import { sealedDualTransferEvidence } from './transfer-evidence.js';
 import { buildZeroPublicLegs } from '../../proofs/transaction-input.js';
 import {
   buildApplicationIdHints,
@@ -46,6 +47,7 @@ type PrepareConfidentialTransferProofDualParameters = {
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
   recipientNkCommitDecimal?: string;
+  spendBinding?: { network: string; poolAddress: string };
 };
 
 type PrepareConfidentialTransferProofDualResult = {
@@ -54,6 +56,7 @@ type PrepareConfidentialTransferProofDualResult = {
   ciphertext_hex?: string;
   output_note_ephemeral_scalars?: string[];
   applicationIdsPlaintext: KytApplicationIdHints;
+  spendBindingEvidenceHex?: string;
   recipientCoin: GeneratedOutputCoin;
   changeCoin?: GeneratedOutputCoin;
 };
@@ -220,26 +223,25 @@ export async function prepareConfidentialTransferProofDual(
   const { legA, legB, recipientSlot, deposits, changeCoin, feeCoin, publicInput } =
     await buildDualTransferProofContext(parameters, applicationId, sdk);
   const auditPublicKey = poolService.getAuditPublicKey();
-  const proof = await (auditPublicKey
-    ? proveDualConfidentialTransfer({
-        sdk,
-        publicInput,
-        legA,
-        legB,
-        deposits,
-        applicationId,
-        auditPublicKey,
-      })
-    : proveDualConfidentialTransfer({
-        sdk,
-        publicInput,
-        legA,
-        legB,
-        deposits,
-        applicationId,
-      }));
+  const proof = await proveDualConfidentialTransfer({
+    sdk,
+    publicInput,
+    legA,
+    legB,
+    deposits,
+    applicationId,
+    ...(auditPublicKey ? { auditPublicKey } : {}),
+  });
   return {
     ...proof,
+    ...(await sealedDualTransferEvidence({
+      poolService,
+      sdk,
+      parameters,
+      primary: legA,
+      secondary: legB,
+      slots: deposits,
+    })),
     applicationIdsPlaintext: buildDualTransferApplicationIds(
       sdk,
       applicationId,

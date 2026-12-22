@@ -158,6 +158,9 @@ function buildTransferFinalizeArtifacts(input: {
     proofHex: input.proof.proof_hex,
     publicHex: input.proof.public_hex,
     ...ciphertextArtifactsFromProof(input.proof),
+    ...(input.proof.spendBindingEvidenceHex === undefined
+      ? {}
+      : { spendBindingEvidence: input.proof.spendBindingEvidenceHex }),
     applicationIdsPlaintext: input.proof.applicationIdsPlaintext,
     tokenAddress: input.context.tokenAddress,
     walletPublicKey: input.context.walletPublicKey,

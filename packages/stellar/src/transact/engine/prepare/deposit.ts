@@ -55,6 +55,10 @@ async function proveAlignedDeposit(input: {
       tokenAddress: parameters.tokenAddress,
       publicDepositStroops: input.instructed,
       ...(input.feeOutput ? { feeOutput: input.feeOutput } : {}),
+      spendBinding: {
+        network: parameters.environment.network.id,
+        poolAddress: parameters.environment.network.poolContract,
+      },
     }),
   );
 }
@@ -150,6 +154,9 @@ function assembleDepositOperation(input: {
     proofHex: input.depositProof.proof.proof_hex,
     publicHex: input.depositProof.proof.public_hex,
     ...ciphertextArtifactsFromProof(input.depositProof.proof),
+    ...(input.depositProof.proof.spendBindingEvidenceHex === undefined
+      ? {}
+      : { spendBindingEvidence: input.depositProof.proof.spendBindingEvidenceHex }),
     applicationIdsPlaintext: input.depositProof.proof.applicationIdsPlaintext,
     tokenAddress: input.tokenAddress,
     depositScalarHex: input.depositProof.depositScalarHex,

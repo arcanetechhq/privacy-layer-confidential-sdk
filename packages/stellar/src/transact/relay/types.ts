@@ -18,6 +18,7 @@ export type RelayTransactPackageV1 = {
   publicSignals: string;
   ciphertextBytes?: string;
   outputNoteEphemeralScalars?: string[];
+  spendBindingEvidence?: string;
   applicationIdHints: KytApplicationIdHints;
   escrowAuthorization?: string;
   keyVersionHints?: RelayKeyVersionHints;
@@ -29,6 +30,7 @@ export type PrepareRelayTransactPackageInput = {
   publicSignals: string;
   ciphertextBytes?: string;
   outputNoteEphemeralScalars?: string[];
+  spendBindingEvidence?: string;
   applicationIdHints: KytApplicationIdHints;
   zkConfigNonce?: bigint;
   escrowAuthorization?: string;

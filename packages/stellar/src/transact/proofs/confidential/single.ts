@@ -30,6 +30,7 @@ import {
   transferDepositInputFromProof,
 } from './transfer-spend.js';
 import { withCircuitCommitment } from '../circuit-commitment.js';
+import { sealedTransferEvidence } from './transfer-evidence.js';
 
 type PrepareConfidentialTransferProofParameters = {
   coin: CoinData;
@@ -44,6 +45,7 @@ type PrepareConfidentialTransferProofParameters = {
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
   recipientNkCommitDecimal?: string;
+  spendBinding?: { network: string; poolAddress: string };
 };
 
 type PrepareConfidentialTransferProofResult = {
@@ -52,6 +54,7 @@ type PrepareConfidentialTransferProofResult = {
   ciphertext_hex?: string;
   output_note_ephemeral_scalars?: string[];
   applicationIdsPlaintext: KytApplicationIdHints;
+  spendBindingEvidenceHex?: string;
   recipientCoin: GeneratedOutputCoin;
   changeCoin?: GeneratedOutputCoin;
 };
@@ -210,13 +213,12 @@ export async function prepareConfidentialTransferProof(
   );
   const applicationId = poolService.getApplicationId();
   const noteStroops = BigInt(parameters.coin.value);
-  const { withdrawObject, recipientSlot, deposits, changeCoin, feeCoin, publicInput } =
-    await buildTransferProofInputs({
-      sdk,
-      applicationId,
-      input: parameters,
-      noteStroops,
-    });
+  const built = await buildTransferProofInputs({
+    sdk,
+    applicationId,
+    input: parameters,
+    noteStroops,
+  });
   const audit = buildTransferAuditParameters({
     poolService,
     applicationId,
@@ -224,19 +226,29 @@ export async function prepareConfidentialTransferProof(
   });
   const proof = await proveTransaction({
     sdk,
-    publicInput,
-    withdrawObject,
-    deposits,
+    publicInput: built.publicInput,
+    withdrawObject: built.withdrawObject,
+    deposits: built.deposits,
     audit,
   });
-  return committedSingleTransferProof({
-    sdk,
-    applicationId,
-    proof,
-    recipientSlot,
-    changeCoin,
-    feeCoin,
-  });
+  return {
+    ...committedSingleTransferProof({
+      sdk,
+      applicationId,
+      proof,
+      recipientSlot: built.recipientSlot,
+      changeCoin: built.changeCoin,
+      feeCoin: built.feeCoin,
+    }),
+    ...(await sealedTransferEvidence({
+      poolService,
+      sdk,
+      parameters,
+      stateRootDecimal: built.witness.stateRoot,
+      slots: built.deposits,
+      withdraws: [built.withdrawObject],
+    })),
+  };
 }
 
 export { prepareConfidentialTransferProofDual } from '../../proofs/confidential/dual.js';

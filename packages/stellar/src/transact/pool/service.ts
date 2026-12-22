@@ -9,21 +9,16 @@ import {
   proveWithdrawTransact,
   proveWithdrawTransactDual,
 } from '../proofs/withdraw/transact-proof.js';
-import { Buffer } from 'buffer';
 import { resolvePoolApplicationId } from '../audit/parameters.js';
 import type { StellarBrowserAssets } from '../../types.js';
-import {
-  optionalZkArtifactBaseUrl,
-  type StellarZkCircuitDefinition,
-} from '../zk/circuit-config.js';
-import { DEFAULT_ZK_CONFIG_NONCE } from '../environment/zk-config-nonce.js';
+import type { StellarZkCircuitDefinition } from '../zk/circuit-config.js';
 import type {
   AlignedDepositSlot,
   ProofResult,
   ProofWithChange,
 } from '../pool/proof-types.js';
 import { buildAlignedDepositSlotForSdk } from '../pool/aligned-deposit.js';
-import { initializePrivacyPoolSdk } from '../pool/initialize-sdk.js';
+import { PrivacyPoolSdkCache } from '../pool/initialize-sdk.js';
 import type { FeeOutputSpec } from '../fees/append-fee-output.js';
 import type { FeeOutputKindInput } from '../fees/should-attach-fee-output.js';
 import {
@@ -33,38 +28,26 @@ import {
 import { proveDepositTransact } from '../pool/prepare-deposit-proof.js';
 
 export class PrivacyPoolService {
-  private readonly sdks = new Map<string, PrivacyPoolSDK>();
-  private readonly initPromises = new Map<string, Promise<PrivacyPoolSDK>>();
+  private readonly sdkCache: PrivacyPoolSdkCache;
 
   constructor(
-    private readonly assets?: StellarBrowserAssets,
+    assets?: StellarBrowserAssets,
     private readonly applicationId?: string,
     private readonly auditPublicKey?: [string, string],
-    private readonly zkCircuits?: Record<string, StellarZkCircuitDefinition>,
+    zkCircuits?: Record<string, StellarZkCircuitDefinition>,
     private readonly zkConfigNonce?: bigint,
-    private readonly zkArtifactBaseUrl?: string,
-  ) {}
+    zkArtifactBaseUrl?: string,
+  ) {
+    this.sdkCache = new PrivacyPoolSdkCache(
+      assets,
+      zkCircuits,
+      zkConfigNonce,
+      zkArtifactBaseUrl,
+    );
+  }
 
   async getInitializedSdk(nonce?: bigint): Promise<PrivacyPoolSDK> {
-    const zkConfigNonce = nonce ?? this.zkConfigNonce ?? DEFAULT_ZK_CONFIG_NONCE;
-    const key = zkConfigNonce.toString();
-    const existing = this.sdks.get(key);
-    if (existing) {
-      return existing;
-    }
-    const pending = this.initPromises.get(key);
-    if (pending) {
-      return pending;
-    }
-    const started = this.initializeSdk(zkConfigNonce);
-    this.initPromises.set(key, started);
-    try {
-      const sdk = await started;
-      this.sdks.set(key, sdk);
-      return sdk;
-    } finally {
-      this.initPromises.delete(key);
-    }
+    return this.sdkCache.getInitializedSdk(nonce);
   }
 
   feeBearingZkConfigNonce(input: FeeOutputKindInput): bigint {
@@ -72,25 +55,6 @@ export class PrivacyPoolService {
       ...input,
       ...configuredNonceSpread(this.zkConfigNonce),
     });
-  }
-
-  private async initializeSdk(nonce: bigint): Promise<PrivacyPoolSDK> {
-    if (!this.assets) {
-      throw new Error(
-        'PrivacyPoolService requires browser ZK assets before initialization.',
-      );
-    }
-    return initializePrivacyPoolSdk(
-      {
-        assets: this.assets,
-        ...(this.zkCircuits ? { zkCircuits: this.zkCircuits } : {}),
-        ...(this.zkConfigNonce === undefined
-          ? {}
-          : { zkConfigNonce: this.zkConfigNonce }),
-        ...optionalZkArtifactBaseUrl(this.zkArtifactBaseUrl),
-      },
-      nonce,
-    );
   }
 
   getAuditPublicKey(): [string, string] | undefined {
@@ -157,12 +121,13 @@ export class PrivacyPoolService {
     tokenAddress: string;
     publicDepositStroops?: bigint;
     feeOutput?: FeeOutputSpec;
+    spendBinding?: { network: string; poolAddress: string };
   }): Promise<ProofResult> {
-    const sdk = await this.getInitializedSdk(
-      this.feeBearingZkConfigNonce({ kind: 'deposit' }),
-    );
+    const zkConfigNonce = this.feeBearingZkConfigNonce({ kind: 'deposit' });
+    const sdk = await this.getInitializedSdk(zkConfigNonce);
     return proveDepositTransact({
       sdk,
+      zkConfigNonce,
       applicationId: this.getApplicationId(),
       privateAddressStpl1: parameters.privateAddressStpl1,
       coin: parameters.coin,
@@ -176,6 +141,7 @@ export class PrivacyPoolService {
         ? {}
         : { publicDepositStroops: parameters.publicDepositStroops }),
       ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+      ...(parameters.spendBinding ? { spendBinding: parameters.spendBinding } : {}),
     });
   }
 
@@ -197,10 +163,10 @@ export class PrivacyPoolService {
     changePrivateAddressStpl1: string | undefined;
     tokenAddress: string;
     feeOutput?: FeeOutputSpec;
+    spendBinding?: { network: string; poolAddress: string };
   }): Promise<ProofWithChange> {
-    const sdk = await this.getInitializedSdk(
-      this.feeBearingZkConfigNonce({ kind: 'withdraw' }),
-    );
+    const zkConfigNonce = this.feeBearingZkConfigNonce({ kind: 'withdraw' });
+    const sdk = await this.getInitializedSdk(zkConfigNonce);
     return proveWithdrawTransact({
       sdk,
       applicationId: this.getApplicationId(),
@@ -218,7 +184,9 @@ export class PrivacyPoolService {
       withdrawAmountStroops: parameters.withdrawAmountStroops,
       changePrivateAddressStpl1: parameters.changePrivateAddressStpl1,
       tokenAddress: parameters.tokenAddress,
+      zkConfigNonce,
       ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+      ...(parameters.spendBinding ? { spendBinding: parameters.spendBinding } : {}),
     });
   }
   async prepareWithdrawTransactProofDual(parameters: {
@@ -233,10 +201,10 @@ export class PrivacyPoolService {
     changePrivateAddressStpl1: string | undefined;
     tokenAddress: string;
     feeOutput?: FeeOutputSpec;
+    spendBinding?: { network: string; poolAddress: string };
   }): Promise<ProofWithChange> {
-    const sdk = await this.getInitializedSdk(
-      this.feeBearingZkConfigNonce({ kind: 'withdraw' }),
-    );
+    const zkConfigNonce = this.feeBearingZkConfigNonce({ kind: 'withdraw' });
+    const sdk = await this.getInitializedSdk(zkConfigNonce);
     return proveWithdrawTransactDual({
       sdk,
       applicationId: this.getApplicationId(),
@@ -256,7 +224,9 @@ export class PrivacyPoolService {
       withdrawAmountStroops: parameters.withdrawAmountStroops,
       changePrivateAddressStpl1: parameters.changePrivateAddressStpl1,
       tokenAddress: parameters.tokenAddress,
+      zkConfigNonce,
       ...(parameters.feeOutput ? { feeOutput: parameters.feeOutput } : {}),
+      ...(parameters.spendBinding ? { spendBinding: parameters.spendBinding } : {}),
     });
   }
 }

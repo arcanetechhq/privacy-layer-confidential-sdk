@@ -26,6 +26,9 @@ export function prepareRelayTransactPackage(
   if (input.ciphertextBytes) {
     prepared.ciphertextBytes = normalizeHex(input.ciphertextBytes);
   }
+  if (input.spendBindingEvidence) {
+    prepared.spendBindingEvidence = normalizeHex(input.spendBindingEvidence);
+  }
   if (input.outputNoteEphemeralScalars) {
     prepared.outputNoteEphemeralScalars = [...input.outputNoteEphemeralScalars];
   }
