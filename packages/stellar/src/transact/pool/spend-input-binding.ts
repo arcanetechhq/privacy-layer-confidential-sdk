@@ -1,5 +1,6 @@
 import { buildPoseidon } from 'circomlibjs';
 import {
+  POOL_MERKLE_TREE_DEPTH,
   randomFrDecimal253,
   type DepositSlot,
   type EcdhSharedKeyFn,
@@ -13,10 +14,11 @@ import {
 } from './deposit-spend-binding.js';
 
 const DOM_COMMITMENT_V4 = 1_346_582_068n;
-const PATH_DEPTH = 31;
+const PATH_DEPTH = POOL_MERKLE_TREE_DEPTH;
 
 type SpendInputOpening = {
   index: number;
+  leafIndex: number;
   link0: bigint;
   ownerMode: bigint;
   nullifier: bigint;
@@ -29,6 +31,7 @@ export type SpendWithdrawNote = {
   nullifier: string;
   privKeyScalar: string;
   escrowNonce: string;
+  stateIndex: string;
   stateSiblings: readonly string[];
 };
 
@@ -96,6 +99,7 @@ function inputTrailer(inputs: readonly SpendInputOpening[]): bigint[] | undefine
     if (note.siblings.length !== PATH_DEPTH) return undefined;
     limbs.push(
       BigInt(note.index),
+      BigInt(note.leafIndex),
       note.link0,
       note.ownerMode,
       note.nullifier,
@@ -165,8 +169,11 @@ async function openingsFromWithdraws(
   for (const [index, note] of withdraws.entries()) {
     if (note === 'dummy' || note.value === '0') continue;
     if (note.stateSiblings.length !== PATH_DEPTH) return undefined;
+    const leafIndex = Number(note.stateIndex);
+    if (!Number.isSafeInteger(leafIndex) || leafIndex < 0) return undefined;
     inputs.push({
       index,
+      leafIndex,
       link0: await link0FromSpend(note),
       ownerMode: ownerModeFromEscrowNonce(note.escrowNonce),
       nullifier: BigInt(note.nullifier),

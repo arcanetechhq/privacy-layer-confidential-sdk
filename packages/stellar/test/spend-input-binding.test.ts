@@ -2,6 +2,7 @@ import { Buffer } from 'buffer';
 import { buildPoseidon } from 'circomlibjs';
 import {
   encryptNoteAuditSlot,
+  POOL_MERKLE_TREE_DEPTH,
   secretFromDepositEphemeralScalarDecimal,
   type DepositSlot,
   type EcdhSharedKeyFn,
@@ -14,7 +15,7 @@ const DOM_COMMITMENT_V4 = 1_346_582_068n;
 const CHUNK_LIMBS = 12;
 const UTF8_CHUNK_BYTES = 31;
 const EVIDENCE_SLOT = 64;
-const PATH_DEPTH = 31;
+const PATH_DEPTH = POOL_MERKLE_TREE_DEPTH;
 const NETWORK = 'stellar-testnet';
 const POOL = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
 const AUDIT_KEY = ['3', '5'] as const;
@@ -69,6 +70,7 @@ async function independentEvidence(input: {
   outputs: Array<{ index: number; link0: bigint; ownerMode: bigint }>;
   inputs: Array<{
     index: number;
+    leafIndex: number;
     link0: bigint;
     ownerMode: bigint;
     nullifier: bigint;
@@ -94,6 +96,7 @@ async function independentEvidence(input: {
     BigInt(input.inputs.length),
     ...input.inputs.flatMap((note) => [
       BigInt(note.index),
+      BigInt(note.leafIndex),
       note.link0,
       note.ownerMode,
       note.nullifier,
@@ -194,6 +197,7 @@ describe('transfer and withdrawal spend evidence', () => {
           nullifier: CREATOR_NULLIFIER.toString(),
           privKeyScalar: SPEND_SCALAR,
           escrowNonce: '0',
+          stateIndex: '3',
           stateSiblings: path.map((limb) => limb.toString()),
         },
       ],
@@ -205,6 +209,7 @@ describe('transfer and withdrawal spend evidence', () => {
         inputs: [
           {
             index: 0,
+            leafIndex: 3,
             link0,
             ownerMode: 0n,
             nullifier: CREATOR_NULLIFIER,
@@ -242,6 +247,7 @@ describe('transfer and withdrawal spend evidence', () => {
           nullifier: CREATOR_NULLIFIER.toString(),
           privKeyScalar: SPEND_SCALAR,
           escrowNonce: '7',
+          stateIndex: '9',
           stateSiblings: path.map((limb) => limb.toString()),
         },
       ],
@@ -255,6 +261,7 @@ describe('transfer and withdrawal spend evidence', () => {
         inputs: [
           {
             index: 4,
+            leafIndex: 9,
             link0,
             ownerMode: 1n,
             nullifier: CREATOR_NULLIFIER,
