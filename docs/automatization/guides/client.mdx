@@ -189,7 +189,7 @@ Composing again can move a Payout onto a different Transfer. A Step that only ex
 
 ## Sign and confirm the Plan
 
-Sign the Initial Deposit and confirm the Plan. `confirm` returns the Plan id.
+Sign the Initial Deposit and confirm the Plan. Confirm returns the Plan ID.
 
 ```ts
 const invocation = await planClient.initialDepositInvocation(plan);
@@ -198,6 +198,25 @@ const { id } = await planClient.confirm(plan, sorobanAuthorization);
 ```
 
 When the service submits to a pool, the invocation also carries `authEntries`.
+
+## Recover a lost Confirm
+
+Recompute the Plan ID from the same draft. Read that Plan.
+
+```ts
+import { planId } from '@arcanetech/privacy-sdk-automatization-plan';
+
+const computed = await planId(plan);
+const saved = await planClient.read(computed);
+```
+
+The service derives the Plan ID from the Initial Deposit of that draft. Later Deposit Signings do not change it. A readable Plan ID means Confirm already happened, even if the Initial Deposit is still waiting to execute.
+
+`confirm` already recomputes that Plan ID after any Confirm failure and reads the Plan. A matching Plan counts as Confirm success. `read` throws `PlanNotFoundError` when the Plan is missing. Confirm that is refused and not recovered throws `ConfirmValidationError` with the service reason.
+
+<Warning>
+  Recover with the same draft you confirmed. A different Initial Deposit yields a different Plan ID.
+</Warning>
 
 ## Sign the next Deposit
 

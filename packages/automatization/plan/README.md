@@ -91,6 +91,18 @@ const blocked = isBlockedStep(payout.transfer, presence);
 
 `funded` is true because the Deposit of 10 equals the Payout of 6 plus Free tokens 2, 1, and 1. `shortfalls` is empty: the transfer spends the Remainder the Deposit left, and the withdrawal spends the note that transfer left. `executed` is true because that transfer's pinned input nullifier is consumed and its pinned output commitment is in the pool tree. `blocked` is false.
 
+## Compute the Plan ID
+
+Call `planId` on the same draft you confirm. The Plan ID stays the same for the life of that Plan. Recompute it when you need to read the Plan after Confirm.
+
+```ts
+import { planId } from '@arcanetech/privacy-sdk-automatization-plan';
+
+const id = await planId(plan);
+```
+
+`planId` uses the pinned output commitments of the Initial Deposit, in Plan order. The pool root and the signature bytes are not inputs. Later Deposit Signings do not change the Plan ID. A Plan whose Initial Deposit has no pinned output commitments is refused.
+
 ## What the document stores
 
 Each pinned note stores its plaintext, commitment, and nullifier hash. The plaintext stores the amount and the accumulator. It does not store an owner scalar. A Plan stores `noteRandom`. The service mixes that value into every note the Plan creates, so another Plan with the same recipients and amounts gets different commitments. A Plan without `noteRandom` is refused when it is read.

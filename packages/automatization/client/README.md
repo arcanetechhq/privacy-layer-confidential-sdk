@@ -119,7 +119,22 @@ const saved = await client.confirm(plan, sorobanAuthorization);
 const loaded = await client.read(saved.id);
 ```
 
+Confirm returns the Plan ID. The service derives that Plan ID from the Initial Deposit of the draft. A second Confirm of the same Plan returns the same Plan ID.
+
 Confirm recomputes the Plan ID from the draft and, after a failed Confirm, reads that Plan. `read` throws `PlanNotFoundError` when the Plan is missing. Confirm HTTP 400 that is not recovered throws `ConfirmValidationError` with the service reason.
+
+## Recover a lost Confirm
+
+Recompute the Plan ID from the same draft. Read that Plan. A readable Plan ID means Confirm already happened, even if the Initial Deposit is still waiting to execute.
+
+```ts
+import { planId } from '@arcanetech/privacy-sdk-automatization-plan';
+
+const id = await planId(plan);
+const loaded = await client.read(id);
+```
+
+Keep the draft you confirmed. `confirm` already recomputes that Plan ID after any Confirm failure and reads the Plan. A matching Plan counts as Confirm success. A missing Plan rethrows the original Confirm error. A read failure that is not a missing Plan throws that read error. A successful Confirm response is accepted only when its Plan ID matches the Plan ID computed from the draft.
 
 `reviseFreeTokens`, `insertDeposit`, `moveDepositAmount`, and `replaceStepInterval` return the next Plan. `initialDepositInvocation` returns the invocation for a draft Plan. It throws `Missing deposit invocation` when no Deposit is due. `depositToSign` returns the invocation for a saved Plan. A missing result means no Deposit is due. Both wait for the proof. Pass `pollIntervalMs` and `pollAttempts` to `createPlanClient` to change the wait from 1000 milliseconds and 180 reads. A failed proof throws the service reason, or `Proof failed` when that reason is empty. The wait throws `Proof generation timed out` when the reads run out. When the service is submitting to a pool, the invocation also includes `authEntries`. `authorizeDeposit` sends the signature. The client does not receive a stored authorization.
 
