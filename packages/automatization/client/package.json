@@ -1,6 +1,6 @@
 {
   "name": "@arcanetech/privacy-sdk-automatization-client",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Client view of a saved Plan: rows, payouts, pinned notes, Free tokens, and executed or blocked Steps",
   "type": "module",
   "main": "./dist/index.js",
