@@ -40,6 +40,7 @@ export type RelayPackageJson = {
   applicationIdHints: string[];
   ciphertextBytes?: string;
   outputNoteEphemeralScalars?: string[];
+  spendBindingEvidence?: string;
   escrowAuthorization?: string;
   keyVersionHints?: Array<number | undefined>;
   placementEnvelope?: string;

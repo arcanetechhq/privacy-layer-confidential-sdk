@@ -19,6 +19,8 @@ A Plan is a payment schedule for one asset. It lists who gets paid, how much, an
 
 A pool transaction pays at most one public account. So each recipient gets a Payout Row, and each Payout gets its own withdrawal and its own date. The first Row is always the Initial Deposit, which the depositor signs when they confirm the Plan.
 
+Confirm returns a Plan ID. The service derives that Plan ID from the Initial Deposit. The client can recompute the same Plan ID from the same draft and read the Plan. A readable Plan ID means Confirm already happened.
+
 <Frame>
   <img src="/images/automatization/plan-rows.webp" alt="A Plan with an Initial Deposit of 90 USDC and three Payouts to Bob, Carol, and Dave on days 7, 14, and 21, each withdrawn to the recipient's account" />
 </Frame>

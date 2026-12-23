@@ -32,18 +32,18 @@ function found<T>(value: T | undefined): T {
 }
 
 export function createMemoryPlanRegistry(): PlanRegistry & Clearable {
-  let allocated: string[] = [];
+  let saved: string[] = [];
   return {
-    async allocateId() {
-      const id = `plan-${String(allocated.length + 1)}`;
-      allocated = [...allocated, id];
-      return id;
+    async remember(id) {
+      if (!saved.includes(id)) {
+        saved = [...saved, id];
+      }
     },
     async ids() {
-      return [...allocated];
+      return [...saved];
     },
     async clear() {
-      allocated = [];
+      saved = [];
     },
   };
 }

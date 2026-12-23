@@ -91,6 +91,7 @@ export interface StellarTransactArtifacts {
   executeFinalizeRequired?: boolean;
   spendSource?: 'privateAddress' | 'escrow';
   zkConfigNonce?: bigint;
+  spendBindingEvidence?: string;
 }
 
 export interface StellarOperationReceipt {

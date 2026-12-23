@@ -23,9 +23,12 @@ export function composePlanStore(parts: PlanStoreParts): PlanStore {
   const { registry, documents, times, quotes, cancellation, deposits, unspentNotes } =
     parts;
   return {
-    allocateId: () => registry.allocateId(),
     ids: () => registry.ids(),
-    savePlan: (id, plan) => documents.savePlan(id, plan),
+    remember: (id) => registry.remember(id),
+    async savePlan(id, plan) {
+      await documents.savePlan(id, plan);
+      await registry.remember(id);
+    },
     read: (id) => documents.read(id),
     start: (id, confirmedAt) => times.start(id, confirmedAt),
     confirmedAt: (id) => times.confirmedAt(id),

@@ -1,4 +1,5 @@
 import { planToJson, restorePlanValue } from './plan-json.js';
+import { ServiceRequestError } from './service-request-error.js';
 
 function serviceUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`;
@@ -30,7 +31,7 @@ async function readResponse(response: Response): Promise<unknown> {
     return undefined;
   }
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new ServiceRequestError(response.status, await response.text());
   }
   const parsed: unknown = await response.json();
   return restorePlanValue(parsed);

@@ -28,6 +28,7 @@ export interface SorobanPoolReader {
   readonly presence: Presence;
   readRoot(): Promise<string>;
   readLeaves(): Promise<readonly string[]>;
+  readDepth(): Promise<number>;
   forget(): void;
 }
 
@@ -66,6 +67,14 @@ async function readLeaves(view: PoolView): Promise<readonly string[]> {
     throw new Error('Pool commitment count did not return a u32');
   }
   return readPoolLeafCommitments(view.server, view.network.poolContract, count.u32);
+}
+
+async function readDepth(view: PoolView): Promise<number> {
+  const depth = await call(view, 'get_merkle_depth');
+  if (depth.type !== 'scvU32' || depth.u32 < 1 || depth.u32 > 31) {
+    throw new Error('Pool Merkle depth did not return a u32 from 1 to 31');
+  }
+  return depth.u32;
 }
 
 async function isConsumed(view: PoolView, nullifierHash: string): Promise<boolean> {
@@ -139,6 +148,7 @@ export function createSorobanPoolReader(
     presence: { report: () => presence.get() },
     readRoot: () => readRoot(view),
     readLeaves: () => readLeaves(view),
+    readDepth: () => readDepth(view),
     forget() {
       root.forget();
       presence.forget();

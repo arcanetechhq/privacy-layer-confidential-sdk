@@ -19,6 +19,7 @@ This package provides:
 - `fetchEscrowOutputNoteEvents({ transactEnvironment, txId, poolAddress })` — loads escrow output-note ciphertexts for a claim using the environment's network configuration
 - `unsignedEscrowAuthorizationForSweep({ prepared, transactEnvironment, relayerPublicKey })` — simulates the relayer invocation and returns the unsigned claimant authorization entry to sign offline
 - Protocol fee: deposit, transfer, and withdraw quote Required Fee and attach a private Fee Output (2×2 for deposit/withdraw, 6×6 for transfer with change). Escrow sweep does not attach a Fee Output.
+- When KYT is configured, prepare attaches encrypted spend evidence and inspect sends it with the passage request. Direct submit and Protocol Relay both carry that evidence.
 
 ## Browser Example
 

@@ -68,6 +68,7 @@ function withdrawsFor(input: {
   request: ProofRequest;
   leaves: readonly string[];
   root: string;
+  depth: number;
 }): WithdrawSlot[] {
   const { pinnedInputs, pinnedOutputs } = input.request.step;
   return pinnedInputWithdraws(input.context, input.planNotes, {
@@ -75,7 +76,26 @@ function withdrawsFor(input: {
     outputCount: pinnedOutputs.length,
     leaves: input.leaves,
     root: input.root,
+    depth: input.depth,
   });
+}
+
+async function poolWitnessState(
+  context: PrepareContext,
+  request: ProofRequest,
+): Promise<{
+  readonly leaves: readonly string[];
+  readonly root: string;
+  readonly depth: number;
+}> {
+  const pinned = request.step.pinnedInputs.length > 0;
+  const leaves = pinned ? await context.reader.readLeaves() : [];
+  const root = await context.reader.readRoot();
+  if (BigInt(root) !== BigInt(request.root)) {
+    throw new PoolRootChangedError();
+  }
+  const depth = pinned ? await context.reader.readDepth() : 0;
+  return { leaves, root, depth };
 }
 
 async function stepSlots(
@@ -83,13 +103,16 @@ async function stepSlots(
   request: ProofRequest,
   planNotes: BoundStellarNotes,
 ): Promise<StepSlots> {
-  const { pinnedInputs, pinnedOutputs } = request.step;
-  const leaves = pinnedInputs.length === 0 ? [] : await context.reader.readLeaves();
-  const root = await context.reader.readRoot();
-  if (BigInt(root) !== BigInt(request.root)) {
-    throw new PoolRootChangedError();
-  }
-  const withdraws = withdrawsFor({ context, planNotes, request, leaves, root });
+  const { pinnedOutputs } = request.step;
+  const { leaves, root, depth } = await poolWitnessState(context, request);
+  const withdraws = withdrawsFor({
+    context,
+    planNotes,
+    request,
+    leaves,
+    root,
+    depth,
+  });
   const recipient =
     request.publicWithdrawal === 0n && request.recipient.startsWith('stpl1')
       ? request.recipient
