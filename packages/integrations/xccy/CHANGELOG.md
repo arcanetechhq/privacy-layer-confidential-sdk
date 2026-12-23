@@ -1,5 +1,13 @@
 # @arcanetech/privacy-sdk-xccy
 
+## 0.1.5
+
+### Patch Changes
+
+- 3683c2c: Decode Protocol 30 ledger XDR with a single Stellar SDK 17.5.0.
+- Updated dependencies [3683c2c]
+  - @arcanetech/privacy-sdk-stellar@0.9.1
+
 ## 0.1.4
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @arcanetech/privacy-sdk-automatization-client
 
+## 0.2.1
+
+### Patch Changes
+
+- 3683c2c: Decode Protocol 30 ledger XDR with a single Stellar SDK 17.5.0.
+
 ## 0.2.0
 
 ### Minor Changes
