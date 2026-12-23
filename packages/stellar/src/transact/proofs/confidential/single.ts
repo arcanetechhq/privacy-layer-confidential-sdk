@@ -2,7 +2,6 @@ import type { CoinData, StateFile } from '@arcanetech/stellar-privacy-pool-zk-sd
 import { getPrivacyPoolService } from '../../pool/singleton.js';
 import { buildZeroPublicLegs } from '../../proofs/transaction-input.js';
 import {
-  buildApplicationIdHints,
   padDepositSlotsToLayout,
   padPublicLegsToLayout,
   padWithdrawSlotsToLayout,
@@ -13,7 +12,6 @@ import {
   withdrawWitnessForCoin,
 } from '../../proofs/confidential/helpers.js';
 import { privKeyScalarDecimalFromRecipientScalarHex } from '../../encoding/priv-key-scalar-from-recipient-hex.js';
-import { buildPoolTransactionAuditParameters } from '../../audit/parameters.js';
 import type { KytApplicationIdHints } from '../../pool/proof-types.js';
 import {
   buildSenderTransferDepositsAndPublicInput,
@@ -28,6 +26,12 @@ import type {
 } from '../../environment/types.js';
 import type { FeeOutputSpec } from '../../fees/append-fee-output.js';
 import { remainingAfterRequiredFee } from '../../fees/quote-fee-output-for-prepared.js';
+import {
+  buildSingleTransferApplicationIds,
+  buildTransferAuditParameters,
+  sealedTransferEvidence,
+} from './transfer-evidence.js';
+
 type PrepareConfidentialTransferProofParameters = {
   coin: CoinData;
   state: StateFile;
@@ -40,6 +44,7 @@ type PrepareConfidentialTransferProofParameters = {
   escrowSend?: TransferEscrowSend;
   escrowClaimantLimbs?: TransferEscrowClaimantLimbs;
   feeOutput?: FeeOutputSpec;
+  spendBinding?: { network: string; poolAddress: string };
 };
 
 type PrepareConfidentialTransferProofResult = {
@@ -48,6 +53,7 @@ type PrepareConfidentialTransferProofResult = {
   ciphertext_hex?: string;
   output_note_ephemeral_scalars?: string[];
   applicationIdsPlaintext: KytApplicationIdHints;
+  spendBindingEvidenceHex?: string;
   recipientCoin: GeneratedOutputCoin;
   changeCoin?: GeneratedOutputCoin;
 };
@@ -74,41 +80,6 @@ function validateSingleCoinTransferAmounts(
   });
   requireChangeRecipientWhenPartial(changeStroops, selfPrivateAddressStpl1ForChange);
   return changeStroops;
-}
-
-function buildSingleTransferApplicationIds(
-  sdk: InitializedPrivacySdk,
-  applicationId: string,
-  changeCoin?: GeneratedOutputCoin,
-  feeCoin?: GeneratedOutputCoin,
-): KytApplicationIdHints {
-  const outputIds = [applicationId];
-  if (changeCoin) {
-    outputIds.push(applicationId);
-  } else if (!feeCoin) {
-    outputIds.push('0');
-  }
-  if (feeCoin) {
-    outputIds.push(applicationId);
-  }
-  return buildApplicationIdHints({
-    sdk,
-    inputIds: [applicationId],
-    outputIds,
-  });
-}
-
-function buildTransferAuditParameters(parameters: {
-  poolService: ReturnType<typeof getPrivacyPoolService>;
-  applicationId: string;
-  nAuditSlots: number;
-}) {
-  const auditPublicKey = parameters.poolService.getAuditPublicKey();
-  return buildPoolTransactionAuditParameters({
-    applicationId: parameters.applicationId,
-    nAuditSlots: parameters.nAuditSlots,
-    ...(auditPublicKey ? { auditPublicKey } : {}),
-  });
 }
 
 async function proveTransaction(parameters: {
@@ -222,13 +193,12 @@ export async function prepareConfidentialTransferProof(
   );
   const applicationId = poolService.getApplicationId();
   const noteStroops = BigInt(parameters.coin.value);
-  const { withdrawObject, recipientSlot, deposits, changeCoin, feeCoin, publicInput } =
-    await buildTransferProofInputs({
-      sdk,
-      applicationId,
-      input: parameters,
-      noteStroops,
-    });
+  const built = await buildTransferProofInputs({
+    sdk,
+    applicationId,
+    input: parameters,
+    noteStroops,
+  });
   const audit = buildTransferAuditParameters({
     poolService,
     applicationId,
@@ -236,21 +206,29 @@ export async function prepareConfidentialTransferProof(
   });
   const proof = await proveTransaction({
     sdk,
-    publicInput,
-    withdrawObject,
-    deposits,
+    publicInput: built.publicInput,
+    withdrawObject: built.withdrawObject,
+    deposits: built.deposits,
     audit,
   });
   return {
     ...proof,
+    ...(await sealedTransferEvidence({
+      poolService,
+      sdk,
+      parameters,
+      stateRootDecimal: built.witness.stateRoot,
+      slots: built.deposits,
+      withdraws: [built.withdrawObject],
+    })),
     applicationIdsPlaintext: buildSingleTransferApplicationIds(
       sdk,
       applicationId,
-      changeCoin,
-      feeCoin,
+      built.changeCoin,
+      built.feeCoin,
     ),
-    recipientCoin: generatedOutputCoinFromSlot(recipientSlot),
-    ...(changeCoin ? { changeCoin } : {}),
+    recipientCoin: generatedOutputCoinFromSlot(built.recipientSlot),
+    ...(built.changeCoin ? { changeCoin: built.changeCoin } : {}),
   };
 }
 

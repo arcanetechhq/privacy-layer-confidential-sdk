@@ -11,6 +11,7 @@ export type RelayPackageSerializable = {
   applicationIdHints: string[];
   ciphertextBytes?: string;
   outputNoteEphemeralScalars?: string[];
+  spendBindingEvidence?: string;
   escrowAuthorization?: string;
   keyVersionHints?: Array<number | undefined | null>;
 };
@@ -38,6 +39,9 @@ export function serializeRelayPackage(
   };
   if (source.ciphertextBytes !== undefined) {
     body.ciphertextBytes = source.ciphertextBytes;
+  }
+  if (source.spendBindingEvidence !== undefined) {
+    body.spendBindingEvidence = source.spendBindingEvidence;
   }
   if (source.outputNoteEphemeralScalars !== undefined) {
     body.outputNoteEphemeralScalars = [...source.outputNoteEphemeralScalars];
@@ -84,6 +88,15 @@ function readApplicationIdHints(
   return readStringArray(value);
 }
 
+function copySpendEvidence(
+  body: RelayPackageJson,
+  record: Record<string, unknown>,
+): void {
+  if (typeof record.spendBindingEvidence === 'string') {
+    body.spendBindingEvidence = record.spendBindingEvidence;
+  }
+}
+
 function readWireRecord(payload: unknown): Record<string, unknown> | undefined {
   if (typeof payload !== 'object' || payload === null) {
     return undefined;
@@ -124,6 +137,7 @@ export function deserializeRelayPackage(
   if (typeof record.ciphertextBytes === 'string') {
     body.ciphertextBytes = record.ciphertextBytes;
   }
+  copySpendEvidence(body, record);
   const outputNoteEphemeralScalars = readStringArray(record.outputNoteEphemeralScalars);
   if (outputNoteEphemeralScalars) {
     body.outputNoteEphemeralScalars = outputNoteEphemeralScalars;

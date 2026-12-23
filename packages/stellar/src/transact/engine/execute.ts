@@ -49,6 +49,9 @@ function buildWithdrawFinalizeArtifacts(
     proofHex: proof.proof_hex,
     publicHex: proof.public_hex,
     ...ciphertextArtifactsFromProof(proof),
+    ...(proof.spendBindingEvidenceHex === undefined
+      ? {}
+      : { spendBindingEvidence: proof.spendBindingEvidenceHex }),
     applicationIdsPlaintext: proof.applicationIdsPlaintext,
     tokenAddress: context.tokenAddress,
     walletPublicKey: context.walletPublicKey,
@@ -94,6 +97,10 @@ async function finalizeSingleWithdrawAtExecute(
       withdrawAmountStroops: prepared.intent.amount,
       changePrivateAddressStpl1: feeFields.changePrivateAddressStpl1,
       tokenAddress: context.tokenAddress,
+      spendBinding: {
+        network: environment.network.id,
+        poolAddress: environment.network.poolContract,
+      },
       ...(feeFields.feeOutput ? { feeOutput: feeFields.feeOutput } : {}),
     }),
   );
@@ -173,6 +180,10 @@ async function finalizeDualWithdrawAtExecute(
       withdrawAmountStroops: prepared.intent.amount,
       changePrivateAddressStpl1: feeFields.changePrivateAddressStpl1,
       tokenAddress: context.tokenAddress,
+      spendBinding: {
+        network: environment.network.id,
+        poolAddress: environment.network.poolContract,
+      },
       ...(feeFields.feeOutput ? { feeOutput: feeFields.feeOutput } : {}),
     }),
   );

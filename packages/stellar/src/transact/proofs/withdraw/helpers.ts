@@ -59,6 +59,8 @@ export type DualWithdrawProofParameters = {
   tokenAddress: string;
   auditPublicKey?: [string, string];
   feeOutput?: FeeOutputSpec;
+  zkConfigNonce?: bigint;
+  spendBinding?: { network: string; poolAddress: string };
 };
 
 function destinationWithdrawFrAndScalar(parameters: {

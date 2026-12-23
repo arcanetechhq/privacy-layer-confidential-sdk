@@ -36,6 +36,7 @@ export interface RequestKytPassageForPoolInteractionInput {
   publicHex: string;
   ciphertextHex?: string;
   outputNoteEphemeralScalars?: string[];
+  spendBindingEvidence?: string;
   decryptedAuditSlots?: DecryptedKytAuditSlot[];
   applicationIdsPlaintext?: KytApplicationIdHints;
   zkConfigNonce?: bigint;
@@ -122,6 +123,9 @@ async function postKytInspect(
           ...(input.ciphertextHex ? { ciphertextBytes: input.ciphertextHex } : {}),
           ...(input.outputNoteEphemeralScalars
             ? { outputNoteEphemeralScalars: input.outputNoteEphemeralScalars }
+            : {}),
+          ...(input.spendBindingEvidence
+            ? { spendBindingEvidence: input.spendBindingEvidence }
             : {}),
         },
         kytJsonReplacer,
