@@ -1,5 +1,16 @@
 # @arcanetech/privacy-sdk-automatization-client
 
+## 0.2.0
+
+### Minor Changes
+
+- 493a1d6: Confirm recomputes the Plan ID and recovers a lost Confirm response by reading that Plan. Read reports a missing Plan as `PlanNotFoundError`. Unrecovered Confirm HTTP 400 reports `ConfirmValidationError` with the service reason.
+
+### Patch Changes
+
+- Updated dependencies [ce5fb02]
+  - @arcanetech/privacy-sdk-automatization-plan@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes

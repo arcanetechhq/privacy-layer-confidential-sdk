@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+### Minor Changes
+
+- 1c761dc: Attach encrypted spend evidence to Stellar KYT inspection and carry it through Protocol Relay packages.
+
 ## 0.2.5
 
 ### Patch Changes
