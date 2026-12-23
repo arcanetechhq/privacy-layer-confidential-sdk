@@ -29,6 +29,7 @@ async function proveAlignedDeposit(input: {
     tokenAddress: string;
   };
   aligned: Awaited<ReturnType<PrivacyPoolService['createAlignedShieldCoinData']>>;
+  ownerSpendScalarHex: string;
   instructed: bigint;
   feeOutput: Awaited<ReturnType<typeof quoteFeeOutputForPrepared>>;
 }) {
@@ -40,17 +41,12 @@ async function proveAlignedDeposit(input: {
     sorobanRpcUrl: parameters.environment.network.rpcUrl,
   });
   const merkleTx = await measureStage('merkleRoot', () => poolClient.get_merkle_root());
-  const ownerSpendScalarHex = await ensureSenderPrivKeyScalarHex(
-    parameters.environment,
-    parameters.prepared.intent.to,
-    parameters.walletPublicKey,
-  );
   return measureStage('prove', () =>
     parameters.poolService.prepareDepositTransactProof({
       privateAddressStpl1: parameters.prepared.intent.to,
       coin: aligned.coin,
       depositScalarHex: aligned.depositScalarHex,
-      ownerSpendScalarHex,
+      ownerSpendScalarHex: input.ownerSpendScalarHex,
       merkleRootBytes: merkleTx.result,
       tokenAddress: parameters.tokenAddress,
       publicDepositStroops: input.instructed,
@@ -74,16 +70,23 @@ async function createAlignedDepositWithProof(parameters: {
   if (userAmount <= 0n) {
     throw new Error('Required Fee leaves no spendable deposit note');
   }
+  const ownerSpendScalarHex = await ensureSenderPrivKeyScalarHex(
+    parameters.environment,
+    parameters.prepared.intent.to,
+    parameters.walletPublicKey,
+  );
   const aligned = await measureStage('alignCoin', () =>
     parameters.poolService.createAlignedShieldCoinData({
       privateAddressStpl1: parameters.prepared.intent.to,
       amountStroops: userAmount,
       tokenAddress: parameters.tokenAddress,
+      ownerSpendScalarHex,
     }),
   );
   const proof = await proveAlignedDeposit({
     parameters,
     aligned,
+    ownerSpendScalarHex,
     instructed,
     feeOutput,
   });

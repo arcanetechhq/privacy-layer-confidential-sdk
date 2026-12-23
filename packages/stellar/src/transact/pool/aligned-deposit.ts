@@ -3,17 +3,6 @@ import {
   scalarHexToFrDecimal,
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 
-declare module '@arcanetech/stellar-privacy-pool-zk-sdk' {
-  interface PrivacyPoolSDK {
-    nullifierKeyCommitmentFromSpendScalarDecimal(spendScalarDecimal: string): string;
-    signPrivateAddressRegistration(input: {
-      spendScalarHex: string;
-      nonceHex: string;
-      ownerPayloadHex: string;
-      registryPayloadHex: string;
-    }): { r8X: string; r8Y: string; s: string };
-  }
-}
 import type { DepositObject } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import {
   decodePrivateAddress,
@@ -52,13 +41,13 @@ function spendScalarDecimalForDeposit(
 function nkCommitForDeposit(
   sdk: PrivacyPoolSDK,
   parameters: AlignedDepositParameters,
-): string | undefined {
+): string {
   if (parameters.nkCommitDecimal) {
     return parameters.nkCommitDecimal;
   }
   const spendScalarDecimal = spendScalarDecimalForDeposit(parameters);
   if (!spendScalarDecimal) {
-    return undefined;
+    throw new Error('The recipient nullifier key commitment is required.');
   }
   return sdk.nullifierKeyCommitmentFromSpendScalarDecimal(spendScalarDecimal);
 }
@@ -99,10 +88,10 @@ export async function buildAlignedDepositSlotForSdk(
   const scalarHex = sampleValidDepositScalarHex();
   const [assetHi, assetLo] = tokenAddressToAssetLeg(parameters.tokenAddress);
   const resolvedApplicationId = resolvePoolApplicationId(applicationId);
+  const nkCommit = nkCommitForDeposit(sdk, parameters);
   const generated = sdk.generateCoinForDepositWithOwnerPubHex(
     scalarHex,
-    privateAddressPoint.x,
-    privateAddressPoint.y,
+    { ...privateAddressPoint, nkCommit },
     parameters.amountStroops,
     assetHi,
     assetLo,
@@ -111,7 +100,6 @@ export async function buildAlignedDepositSlotForSdk(
   const recipientPublicKeys = recipientPublicKeysDecimalFromPrivateAddress(
     parameters.privateAddressStpl1,
   ) as [string, string];
-  const nkCommit = nkCommitForDeposit(sdk, parameters);
   const deposit: DepositObject = {
     value: generated.coin.value,
     nullifier: generated.coin.nullifier,
@@ -120,7 +108,7 @@ export async function buildAlignedDepositSlotForSdk(
     applicationId: resolvedApplicationId,
     recipientPublicKeys,
     ...escrowDepositFields(parameters),
-    ...(nkCommit ? { nkCommit } : {}),
+    nkCommit,
   };
   return {
     deposit,

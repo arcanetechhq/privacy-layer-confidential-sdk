@@ -142,6 +142,7 @@ export class PrivacyPoolService {
     privateAddressStpl1: string;
     amountStroops: bigint;
     tokenAddress: string;
+    ownerSpendScalarHex: string;
   }): Promise<Omit<AlignedDepositSlot, 'deposit'>> {
     const { commitment_hex, coin, depositScalarHex, precommitementHex } =
       await this.buildAlignedDepositSlot(parameters);
@@ -185,7 +186,7 @@ export class PrivacyPoolService {
     leafIndex: string,
   ): Promise<string> {
     const sdk = await this.getInitializedSdk();
-    return sdk.calculateNullifierHash(nullifier, privKeyScalar, leafIndex);
+    return sdk.calculateNullifierHash(privKeyScalar, leafIndex);
   }
   async prepareWithdrawTransactProof(parameters: {
     coin: CoinData;
