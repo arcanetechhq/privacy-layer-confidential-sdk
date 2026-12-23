@@ -1,5 +1,19 @@
 # @arcanetech/privacy-sdk-automatization-service
 
+## 0.2.0
+
+### Minor Changes
+
+- ce5fb02: Confirm derives a stable Plan ID from the initial Deposit's pinned output commitments, and a second Confirm of that Plan ID returns the same Plan.
+
+### Patch Changes
+
+- 3d6795b: Rebuild pinned withdraw Merkle witnesses at the pool tree depth so a payout can prove against the live pool.
+- Updated dependencies [ce5fb02]
+- Updated dependencies [1c761dc]
+  - @arcanetech/privacy-sdk-automatization-plan@0.2.0
+  - @arcanetech/privacy-sdk-stellar@0.9.0
+
 ## 0.1.0
 
 ### Minor Changes

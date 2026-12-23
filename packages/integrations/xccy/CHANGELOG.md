@@ -1,5 +1,12 @@
 # @arcanetech/privacy-sdk-xccy
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [1c761dc]
+  - @arcanetech/privacy-sdk-stellar@0.9.0
+
 ## 0.1.3
 
 ### Patch Changes
