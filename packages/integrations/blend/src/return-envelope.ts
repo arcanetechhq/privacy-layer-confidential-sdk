@@ -49,7 +49,7 @@ export async function buildReturnEnvelope(input: ReturnEnvelopeInput): Promise<s
     .addOperation(returnOperation(input, authorization))
     .setTimeout(ENVELOPE_TIMEOUT_SECONDS)
     .build()
-    .toXDR();
+    .toXdr();
 }
 
 async function authorizeLeg(

@@ -95,24 +95,24 @@ function signedEnvelope(
   },
 ): string {
   if (!input.trustline) {
-    return transaction.toXDR();
+    return transaction.toXdr();
   }
   const envelope = transaction.toEnvelope();
-  envelope
-    .v1()
-    .signatures()
-    .push(
-      signPlacementAccountSetup({
-        relayAccount: input.relayAccount,
-        sourceSequence: input.sourceSequence,
-        account: input.account,
-        assetCode: input.trustline.assetCode,
-        issuer: input.trustline.issuer,
-        networkPassphrase: input.networkPassphrase,
-        seed: input.seed,
-      }),
-    );
-  return envelope.toXDR('base64');
+  if (envelope.type !== 'envelopeTypeTx') {
+    return transaction.toXdr();
+  }
+  envelope.v1.signatures.push(
+    signPlacementAccountSetup({
+      relayAccount: input.relayAccount,
+      sourceSequence: input.sourceSequence,
+      account: input.account,
+      assetCode: input.trustline.assetCode,
+      issuer: input.trustline.issuer,
+      networkPassphrase: input.networkPassphrase,
+      seed: input.seed,
+    }),
+  );
+  return envelope.toXdr('base64');
 }
 
 function openAuthorization(input: {

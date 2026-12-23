@@ -12,9 +12,10 @@ type TreeLeafLedgerReader = {
 
 type TreeLeafLedgerEntry = {
   val: {
-    contractData: () => {
-      key: () => xdr.ScVal;
-      val: () => xdr.ScVal;
+    type: string;
+    contractData?: {
+      key: xdr.ScVal;
+      val: xdr.ScVal;
     };
   };
 };
@@ -24,7 +25,7 @@ function treeLeafLedgerKey(contractId: string, leafIndex: number): xdr.LedgerKey
     new xdr.LedgerKeyContractData({
       contract: new Address(contractId).toScAddress(),
       key: treeLeafKeyScValue(leafIndex),
-      durability: xdr.ContractDataDurability.persistent(),
+      durability: xdr.ContractDataDurability.persistent,
     }),
   );
 }
@@ -34,31 +35,31 @@ function treeLeafKeyScValue(leafIndex: number): xdr.ScVal {
 }
 
 function leafIndexFromContractDataKey(key: xdr.ScVal): number | undefined {
-  if (key.switch() !== xdr.ScValType.scvVec()) {
+  if (key.type !== 'scvVec') {
     return undefined;
   }
-  const fields = key.vec();
+  const fields = key.vec;
   if (!fields || fields.length !== 2) {
     return undefined;
   }
   const [tag, indexValue] = fields;
-  if (!tag || tag.switch() !== xdr.ScValType.scvSymbol()) {
+  if (!tag || tag.type !== 'scvSymbol') {
     return undefined;
   }
-  if (tag.sym().toString() !== 'Leaf') {
+  if (tag.sym.toString() !== 'Leaf') {
     return undefined;
   }
-  if (!indexValue || indexValue.switch() !== xdr.ScValType.scvU32()) {
+  if (!indexValue || indexValue.type !== 'scvU32') {
     return undefined;
   }
-  return indexValue.u32();
+  return indexValue.u32;
 }
 
 function commitmentBytesFromContractDataValue(value: xdr.ScVal): Buffer | undefined {
-  if (value.switch() !== xdr.ScValType.scvBytes()) {
+  if (value.type !== 'scvBytes') {
     return undefined;
   }
-  return Buffer.from(value.bytes());
+  return Buffer.from(value.bytes.toBytes());
 }
 
 export async function readTreeLeafCommitments(input: {
@@ -114,9 +115,12 @@ function collectLeafBuffers(
   byIndex: Map<number, Buffer>,
 ): void {
   for (const entry of entries) {
-    const contractData = entry.val.contractData();
-    const leafIndex = leafIndexFromContractDataKey(contractData.key());
-    const bytes = commitmentBytesFromContractDataValue(contractData.val());
+    if (entry.val.type !== 'contractData' || entry.val.contractData === undefined) {
+      continue;
+    }
+    const contractData = entry.val.contractData;
+    const leafIndex = leafIndexFromContractDataKey(contractData.key);
+    const bytes = commitmentBytesFromContractDataValue(contractData.val);
     if (leafIndex === undefined || !bytes) {
       continue;
     }

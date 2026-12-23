@@ -20,10 +20,11 @@ function fakeEntry(leafIndex: number, bytes: Buffer) {
   const value = xdr.ScVal.scvBytes(bytes);
   return {
     val: {
-      contractData: () => ({
-        key: () => key,
-        val: () => value,
-      }),
+      type: 'contractData' as const,
+      contractData: {
+        key,
+        val: value,
+      },
     },
   };
 }

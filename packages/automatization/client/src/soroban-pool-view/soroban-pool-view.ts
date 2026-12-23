@@ -64,10 +64,10 @@ async function readNullifier(
     method: 'is_nulifier_hash_consumed',
     args: [xdr.ScVal.scvBytes(fieldElementToBytes(nullifierHash))],
   });
-  if (value.switch() !== xdr.ScValType.scvBool()) {
+  if (value.type !== 'scvBool') {
     throw new Error('Pool nullifier read did not return a boolean');
   }
-  return value.b();
+  return value.b;
 }
 
 async function readTree(
@@ -82,10 +82,10 @@ async function readTree(
     method: 'get_commitment_count',
     args: [],
   });
-  if (countValue.switch() !== xdr.ScValType.scvU32()) {
+  if (countValue.type !== 'scvU32') {
     throw new Error('Pool commitment count did not return a u32');
   }
-  return readCommitments(server, contractId, countValue.u32());
+  return readCommitments(server, contractId, countValue.u32);
 }
 
 async function simulate(input: {
@@ -138,12 +138,12 @@ function collectLeafBuffers(
   byIndex: Map<number, Buffer>,
 ): void {
   for (const entry of entries) {
-    if (entry.val.switch() !== xdr.LedgerEntryType.contractData()) {
+    if (entry.val.type !== 'contractData') {
       continue;
     }
-    const data = entry.val.contractData();
-    const leafIndex = leafIndexFromContractDataKey(data.key());
-    const bytes = commitmentBytesFromContractDataValue(data.val());
+    const data = entry.val.contractData;
+    const leafIndex = leafIndexFromContractDataKey(data.key);
+    const bytes = commitmentBytesFromContractDataValue(data.val);
     if (leafIndex === undefined || bytes === undefined) {
       continue;
     }
@@ -167,8 +167,8 @@ function commitmentsInIndexOrder(
 }
 
 function bytesValue(value: xdr.ScVal): Buffer {
-  if (value.switch() !== xdr.ScValType.scvBytes()) {
+  if (value.type !== 'scvBytes') {
     throw new Error('Pool root did not return bytes');
   }
-  return Buffer.from(value.bytes());
+  return Buffer.from(value.bytes.toBytes());
 }

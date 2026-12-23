@@ -32,6 +32,6 @@
   },
   "dependencies": {
     "@arcanetech/privacy-sdk-automatization-plan": "0.2.0",
-    "@stellar/stellar-sdk": "^16.0.1"
+    "@stellar/stellar-sdk": "17.5.0"
   }
 }

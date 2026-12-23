@@ -37,13 +37,13 @@ async function waitForExtendFootprintTtlConfirmation(parameters: {
 function zkConfigLedgerKey(contractId: string, nonce: bigint): xdr.LedgerKey {
   const configKeyScValue = xdr.ScVal.scvVec([
     xdr.ScVal.scvSymbol('Config'),
-    xdr.ScVal.scvU64(xdr.Uint64.fromString(nonce.toString())),
+    xdr.ScVal.scvU64(nonce),
   ]);
   return xdr.LedgerKey.contractData(
     new xdr.LedgerKeyContractData({
       contract: new Address(contractId).toScAddress(),
       key: configKeyScValue,
-      durability: xdr.ContractDataDurability.persistent(),
+      durability: xdr.ContractDataDurability.persistent,
     }),
   );
 }
@@ -86,11 +86,11 @@ async function submitExtendFootprintTtlTransaction(parameters: {
     .build();
   const preparedTransaction = await parameters.server.prepareTransaction(transaction);
   const { signedTxXdr } = await parameters.signTransaction({
-    xdr: preparedTransaction.toXDR(),
+    xdr: preparedTransaction.toXdr(),
     networkPassphrase: parameters.networkPassphrase,
     address: parameters.sourcePublicKey,
   });
-  const signedTransaction = TransactionBuilder.fromXDR(
+  const signedTransaction = TransactionBuilder.fromXdr(
     signedTxXdr,
     parameters.networkPassphrase,
   );

@@ -71,7 +71,7 @@ export async function signedBatchEnvelope(input: {
     )
     .setTimeout(ENVELOPE_TIMEOUT_SECONDS)
     .build()
-    .toXDR();
+    .toXdr();
 }
 
 async function signEach(input: {
