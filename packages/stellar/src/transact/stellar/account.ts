@@ -17,10 +17,10 @@ function ed25519HexFromMuxedAddress(trimmed: string): string | undefined {
   try {
     const raw = StrKey.decodeMed25519PublicKey(trimmed);
     if (raw.length === MUXED_ACCOUNT_ID_BYTE_LENGTH + ED25519_PUBLIC_KEY_BYTE_LENGTH) {
-      return raw.subarray(MUXED_ACCOUNT_ID_BYTE_LENGTH).toString('hex');
+      return Buffer.from(raw.subarray(MUXED_ACCOUNT_ID_BYTE_LENGTH)).toString('hex');
     }
     if (raw.length === ED25519_PUBLIC_KEY_BYTE_LENGTH) {
-      return raw.toString('hex');
+      return Buffer.from(raw).toString('hex');
     }
     return undefined;
   } catch {

@@ -53,7 +53,7 @@ export async function buildPlacementEnvelope(input: {
     .addOperation(depositOperation(input, authorization))
     .setTimeout(ENVELOPE_TIMEOUT_SECONDS)
     .build()
-    .toXDR();
+    .toXdr();
 }
 
 function depositAuthorization(input: {

@@ -23,7 +23,7 @@ export interface PlacementAccountSetupInput {
 export function signedPlacementAccountSetup(
   input: PlacementAccountSetupInput & { seed: Uint8Array; includeTrustline?: boolean },
 ): string {
-  return signedSetupTransaction(input).toXDR();
+  return signedSetupTransaction(input).toXdr();
 }
 
 function signedSetupTransaction(

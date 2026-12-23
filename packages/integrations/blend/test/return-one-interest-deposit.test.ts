@@ -65,7 +65,7 @@ describe('return one Interest Deposit', () => {
       { position: CHAIN_INDEX_0_ACCOUNT, amount: 10n },
     ]);
     expect(authArgs(returned.envelope, 0).includes(proof)).toBe(false);
-    expect(Buffer.from(invoke(returned.envelope).toXDR()).includes(proof)).toBe(true);
+    expect(Buffer.from(invoke(returned.envelope).toXdr()).includes(proof)).toBe(true);
   });
 
   it('returns two Interest Deposits when each G signs the same list', async () => {
@@ -184,11 +184,14 @@ function invoke(envelope: string): xdr.InvokeContractArgs {
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { func: xdr.HostFunction };
-  return operation.func.invokeContract();
+  if (operation.func.type !== 'hostFunctionTypeInvokeContract') {
+    throw new Error('Expected invoke contract');
+  }
+  return operation.func.invokeContract;
 }
 
 function requestsOf(envelope: string): { position: string; amount: bigint }[] {
-  const decoded = scValToNative(invoke(envelope).args()[0]!) as {
+  const decoded = scValToNative(invoke(envelope).args[0]!) as {
     position: string;
     amount: bigint;
   }[];
@@ -196,12 +199,12 @@ function requestsOf(envelope: string): { position: string; amount: bigint }[] {
 }
 
 function authArgs(envelope: string, index: number): Buffer {
-  const args = authEntry(envelope, index)
-    ?.rootInvocation()
-    .function()
-    .contractFn()
-    .args();
-  return Buffer.concat((args ?? []).map((argument) => Buffer.from(argument.toXDR())));
+  const invocation = authEntry(envelope, index)?.rootInvocation;
+  const args =
+    invocation?.function.type === 'sorobanAuthorizedFunctionTypeContractFn'
+      ? invocation.function.contractFn.args
+      : undefined;
+  return Buffer.concat((args ?? []).map((argument) => Buffer.from(argument.toXdr())));
 }
 
 function authEntry(
@@ -217,7 +220,7 @@ function authEntry(
 
 function envelopeHasAccount(envelope: string, account: string): boolean {
   return Buffer.from(envelope, 'base64').includes(
-    Keypair.fromPublicKey(account).rawPublicKey(),
+    Buffer.from(Keypair.fromPublicKey(account).rawPublicKey()),
   );
 }
 
@@ -228,25 +231,38 @@ function signatureVerifies(envelope: string, account: string, index: number): bo
   }
   const preimage = buildAuthorizationEntryPreimage(entry, EXPIRATION_LEDGER, NETWORK);
   return Keypair.fromPublicKey(account).verify(
-    hash(preimage.toXDR()),
+    Buffer.from(hash(preimage.toXdr())),
     signatureOf(entry),
   );
 }
 
 function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
-  const signed = entry.credentials().address().signature().vec()?.[0]?.map();
+  const credentials = entry.credentials;
+  let address;
+  if (credentials.type === 'sorobanCredentialsAddress') {
+    address = credentials.address;
+  } else if (credentials.type === 'sorobanCredentialsAddressV2') {
+    address = credentials.addressV2;
+  }
+  if (!address) {
+    throw new Error('Return authorization has no signature');
+  }
+  const first =
+    address.signature.type === 'scvVec' ? address.signature.vec?.[0] : undefined;
+  const signed = first?.type === 'scvMap' ? first.map : undefined;
   const signature = signed?.find(
-    (item) => item.key().sym()?.toString() === 'signature',
+    (item) => item.key.type === 'scvSymbol' && item.key.sym.toString() === 'signature',
   );
-  const bytes = signature?.val().bytes();
+  const bytes =
+    signature?.val.type === 'scvBytes' ? signature.val.bytes.toBytes() : undefined;
   if (!bytes) {
     throw new Error('Return authorization has no signature');
   }
-  return bytes;
+  return Buffer.from(bytes);
 }
 
 function transactionFrom(envelope: string): Transaction {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = TransactionBuilder.fromXdr(envelope, NETWORK);
   if (!(transaction instanceof Transaction)) {
     throw new TypeError('Expected a classic transaction.');
   }

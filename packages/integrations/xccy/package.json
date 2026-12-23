@@ -34,7 +34,7 @@
   "dependencies": {
     "@arcanetech/privacy-sdk-core": "0.5.0",
     "@arcanetech/privacy-sdk-stellar": "0.9.0",
-    "@stellar/stellar-sdk": "^16.0.1",
+    "@stellar/stellar-sdk": "17.5.0",
     "buffer": "^6.0.3",
     "zod": "^3.24.2"
   },

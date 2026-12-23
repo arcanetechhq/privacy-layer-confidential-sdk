@@ -58,11 +58,11 @@ export async function registerKytPassage(parameters: {
     .build();
   const preparedTransaction = await server.prepareTransaction(transaction);
   const { signedTxXdr } = await signTransaction({
-    xdr: preparedTransaction.toXDR(),
+    xdr: preparedTransaction.toXdr(),
     networkPassphrase: parameters.networkPassphrase,
     address: parameters.owner,
   });
-  const signedTransaction = TransactionBuilder.fromXDR(
+  const signedTransaction = TransactionBuilder.fromXdr(
     signedTxXdr,
     parameters.networkPassphrase,
   );

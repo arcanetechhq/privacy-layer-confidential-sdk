@@ -51,10 +51,10 @@ describe('one private note for a deposit batch', () => {
     expect(settled.accounts).toEqual([first, second]);
     expect(transaction.source).toBe(RELAY_ACCOUNT);
     expect(envelopeHasAccount(settled.envelope, WALLET_ACCOUNT)).toBe(false);
-    expect(invoked(settled.envelope).functionName().toString()).toBe('settle_batch');
+    expect(invoked(settled.envelope).functionName.toString()).toBe('settle_batch');
     expect(scValToNative(firstArgument(invoked(settled.envelope)))).toEqual([
-      { market_id: Buffer.from(MARKET), position: first },
-      { market_id: Buffer.from(OTHER_MARKET), position: second },
+      { market_id: MARKET, position: first },
+      { market_id: OTHER_MARKET, position: second },
     ]);
     const [firstAuth, secondAuth] = authEntries(settled.envelope);
     expect(signatureVerifies(firstAuth, first)).toBe(true);
@@ -77,16 +77,16 @@ describe('one private note for a deposit batch', () => {
     expect(deposited.accounts).toEqual([first, second]);
     expect(transactionFrom(deposited.envelope).source).toBe(RELAY_ACCOUNT);
     expect(envelopeHasAccount(deposited.envelope, WALLET_ACCOUNT)).toBe(false);
-    expect(invoked(deposited.envelope).functionName().toString()).toBe('deposit_batch');
+    expect(invoked(deposited.envelope).functionName.toString()).toBe('deposit_batch');
     const [firstAuth, secondAuth] = authEntries(deposited.envelope);
     expect(signatureVerifies(firstAuth, first)).toBe(true);
     expect(signatureVerifies(secondAuth, second)).toBe(true);
     expect(roots[0]?.includes(proof)).toBe(false);
     expect(roots[1]?.includes(proof)).toBe(false);
-    expect(Buffer.from(invoked(deposited.envelope).toXDR()).includes(proof)).toBe(true);
+    expect(Buffer.from(invoked(deposited.envelope).toXdr()).includes(proof)).toBe(true);
     expect(scValToNative(firstArgument(invoked(deposited.envelope)))).toEqual([
-      { market_id: Buffer.from(MARKET), position: first },
-      { market_id: Buffer.from(MARKET), position: second },
+      { market_id: MARKET, position: first },
+      { market_id: MARKET, position: second },
     ]);
   });
 });
@@ -167,7 +167,7 @@ function addressHalf(contractId: string, offset: number): Buffer {
 }
 
 function firstArgument(invocation: xdr.InvokeContractArgs): xdr.ScVal {
-  const argument = invocation.args()[0];
+  const argument = invocation.args[0];
   if (!argument) {
     throw new Error('Invocation has no argument');
   }
@@ -179,7 +179,10 @@ function invoked(envelope: string): xdr.InvokeContractArgs {
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { func: xdr.HostFunction };
-  return operation.func.invokeContract();
+  if (operation.func.type !== 'hostFunctionTypeInvokeContract') {
+    throw new Error('Expected invoke contract');
+  }
+  return operation.func.invokeContract;
 }
 
 function authEntries(envelope: string): xdr.SorobanAuthorizationEntry[] {
@@ -191,12 +194,14 @@ function authEntries(envelope: string): xdr.SorobanAuthorizationEntry[] {
 }
 
 function authRoots(envelope: string): Buffer[] {
-  return authEntries(envelope).map((entry) => entry.rootInvocation().toXDR());
+  return authEntries(envelope).map((entry) =>
+    Buffer.from(entry.rootInvocation.toXdr()),
+  );
 }
 
 function envelopeHasAccount(envelope: string, account: string): boolean {
   return Buffer.from(envelope, 'base64').includes(
-    Keypair.fromPublicKey(account).rawPublicKey(),
+    Buffer.from(Keypair.fromPublicKey(account).rawPublicKey()),
   );
 }
 
@@ -209,25 +214,38 @@ function signatureVerifies(
   }
   const preimage = buildAuthorizationEntryPreimage(entry, EXPIRATION_LEDGER, NETWORK);
   return Keypair.fromPublicKey(account).verify(
-    hash(preimage.toXDR()),
+    Buffer.from(hash(preimage.toXdr())),
     signatureOf(entry),
   );
 }
 
 function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
-  const signed = entry.credentials().address().signature().vec()?.[0]?.map();
+  const credentials = entry.credentials;
+  let address;
+  if (credentials.type === 'sorobanCredentialsAddress') {
+    address = credentials.address;
+  } else if (credentials.type === 'sorobanCredentialsAddressV2') {
+    address = credentials.addressV2;
+  }
+  if (!address) {
+    throw new Error('Exit authorization has no signature');
+  }
+  const first =
+    address.signature.type === 'scvVec' ? address.signature.vec?.[0] : undefined;
+  const signed = first?.type === 'scvMap' ? first.map : undefined;
   const signature = signed?.find(
-    (item) => item.key().sym()?.toString() === 'signature',
+    (item) => item.key.type === 'scvSymbol' && item.key.sym.toString() === 'signature',
   );
-  const bytes = signature?.val().bytes();
+  const bytes =
+    signature?.val.type === 'scvBytes' ? signature.val.bytes.toBytes() : undefined;
   if (!bytes) {
     throw new Error('Exit authorization has no signature');
   }
-  return bytes;
+  return Buffer.from(bytes);
 }
 
 function transactionFrom(envelope: string): Transaction {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = TransactionBuilder.fromXdr(envelope, NETWORK);
   if (!(transaction instanceof Transaction)) {
     throw new TypeError('Expected a classic transaction.');
   }

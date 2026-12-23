@@ -72,12 +72,10 @@ async function transactTransaction(context: SimulateContext, proved: ProvedTrans
         xdr.ScVal.scvBytes(hexBuffer(proved.proofHex)),
         xdr.ScVal.scvBytes(hexBuffer(proved.publicHex)),
         xdr.ScVal.scvBytes(hexBuffer(proved.ciphertextHex)),
-        xdr.ScVal.fromXdr(
-          kytAuthorizationScValue({
-            expirationLedger: proved.kytExpirationLedger,
-            signature: signatureBytes(proved.kytSignature),
-          }).toXDR(),
-        ),
+        kytAuthorizationScValue({
+          expirationLedger: proved.kytExpirationLedger,
+          signature: signatureBytes(proved.kytSignature),
+        }),
       ),
     )
     .setTimeout(300)

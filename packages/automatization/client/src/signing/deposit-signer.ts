@@ -16,7 +16,7 @@ export function createSecretDepositSigner(input: { secretKey: string }): Deposit
   return {
     async sign(invocation) {
       const signature = keypair.sign(Buffer.from(depositSigningMessage(invocation)));
-      return signature.toString('base64');
+      return Buffer.from(signature).toString('base64');
     },
   };
 }
