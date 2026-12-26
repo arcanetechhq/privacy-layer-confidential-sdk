@@ -80,6 +80,20 @@ export {
   readLeafEphemeralHex,
 } from './merkle/fetch-contract.js';
 export { requestKytPassageForPoolInteraction } from './kyt/passage-inspect.js';
+export { deriveKytPassageId } from './kyt/derive-passage-id.js';
+export { invoicePaymentBindingMessage } from './kyt/invoice-payment-binding-message.js';
+export {
+  outputCommitmentsFromSignals,
+  publicLegContextFromSignals,
+} from './kyt/public-leg-from-signals.js';
+export {
+  signPrivateAddressMessageWithSdk,
+  verifyPrivateAddressMessageWithSdk,
+} from './private-address/message-sign.js';
+export {
+  decodePrivateAddressMessageSignature,
+  encodePrivateAddressMessageSignature,
+} from './private-address/message-signature.js';
 export { quoteRequiredFee } from './fees/quote-required-fee.js';
 export type { FeeQuote, FeeQuoteRequest } from './fees/quote-request-body.js';
 export { kytAuthorizationScValue } from './escrow/kyt-authorization-sc-value.js';

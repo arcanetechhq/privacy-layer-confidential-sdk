@@ -38,6 +38,18 @@ Prefer the network lookup methods for a standard integration. The write methods 
 
 These methods store values produced by the wallet's private-address setup. They do not generate the values. Keep private scalars out of source code, logs, and shared configuration.
 
+## Private-address messages and transaction evidence
+
+| Method | Purpose |
+| --- | --- |
+| `signPrivateAddressMessage({ spendScalarHex, message })` | Sign a UTF-8 message with the account private-address spend scalar |
+| `verifyPrivateAddressMessage({ privateAddress, message, signature })` | Check that signature against the `stpl1` private address |
+| `invoicePaymentBindingMessage({ invoiceId, passageId, privateAddress })` | Build the invoice payment message that the payer signs |
+| `deriveKytPassageId({ owner, publicSignals, zkConfigNonce, ciphertextHex })` | Recompute the passage id from pool transaction evidence |
+| `getTransactionDetails(txHash)` | Read confirmation status, ledger, time, pool owner, public signals, ciphertext, and output commitments |
+
+Use `getTransactionDetails` when you need the on-chain evidence for a submitted pool transaction. Pass the returned `owner`, `publicSignals`, `zkConfigNonce`, and `ciphertextHex` to `deriveKytPassageId`.
+
 ## Check an incoming note {#check-an-incoming-note}
 
 Decrypt the note in your application, then call `assessIncomingNote` before `upsertPrivateRecords`. Add the record only when the verdict is `spendable`.

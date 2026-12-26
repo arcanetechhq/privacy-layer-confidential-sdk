@@ -7,8 +7,11 @@ import {
   checkPrivateRecordSpendStatusWithEnvironment,
   checkRegistrationStatusWithEnvironment,
   fetchTransactionConfirmationStatusWithEnvironment,
+  deriveKytPassageIdWithEnvironment,
   getTransactionDetailsWithEnvironment,
   registerPrivateAddressWithEnvironment,
+  signPrivateAddressMessageWithEnvironment,
+  verifyPrivateAddressMessageWithEnvironment,
   resolveTransferRecipientWithEnvironment,
   waitForTransactionConfirmationWithEnvironment,
 } from './network.js';
@@ -147,6 +150,33 @@ function createRpcNetworkFacet(input: {
   };
 }
 
+function createReceiptBindingFacet(input: {
+  transactEnvironment: StellarTransactEnvironment | undefined;
+}) {
+  const { transactEnvironment } = input;
+  return {
+    deriveKytPassageId: (passageInput: {
+      owner: string;
+      publicSignals: string;
+      zkConfigNonce?: bigint;
+      ciphertextHex?: string;
+    }) =>
+      deriveKytPassageIdWithEnvironment({
+        transactEnvironment,
+        ...passageInput,
+      }),
+    signPrivateAddressMessage: (signInput: {
+      spendScalarHex: string;
+      message: string;
+    }) => signPrivateAddressMessageWithEnvironment(signInput),
+    verifyPrivateAddressMessage: (verifyInput: {
+      privateAddress: string;
+      message: string;
+      signature: string;
+    }) => verifyPrivateAddressMessageWithEnvironment(verifyInput),
+  };
+}
+
 export function createNetworkFacet(input: {
   transactEnvironment: StellarTransactEnvironment | undefined;
   state: StellarStateService;
@@ -156,5 +186,6 @@ export function createNetworkFacet(input: {
     ...createRegistryNetworkFacet(input),
     ...createAssessmentNetworkFacet(input),
     ...createRpcNetworkFacet(input),
+    ...createReceiptBindingFacet(input),
   };
 }
