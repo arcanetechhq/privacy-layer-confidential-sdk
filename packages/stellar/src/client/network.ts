@@ -17,6 +17,13 @@ import {
   type StellarTransactionDetails,
 } from '../rpc/index.js';
 import { getPrivacyPoolService } from '../transact/pool/singleton.js';
+import {
+  deriveKytPassageId,
+  outputCommitmentsFromSignals,
+  resolveZkConfigNonce,
+  signPrivateAddressMessageWithSdk,
+  verifyPrivateAddressMessageWithSdk,
+} from '../transact/index.js';
 import { privKeyScalarDecimalFromRecipientScalarHex } from '../transact/encoding/priv-key-scalar-from-recipient-hex.js';
 import type {
   StellarTransactEnvironment,
@@ -186,7 +193,68 @@ export async function getTransactionDetailsWithEnvironment(input: {
   if ('kind' in details) {
     throw new Error(details.message);
   }
-  return details;
+  return withOutputCommitments(details);
+}
+
+function withOutputCommitments(
+  details: StellarTransactionDetails,
+): StellarTransactionDetails {
+  if (!details.publicSignals || !details.zkConfigNonce) {
+    return details;
+  }
+  try {
+    return {
+      ...details,
+      commitments: outputCommitmentsFromSignals({
+        publicSignals: details.publicSignals,
+        zkConfigNonce: BigInt(details.zkConfigNonce),
+      }),
+    };
+  } catch {
+    return details;
+  }
+}
+
+export function deriveKytPassageIdWithEnvironment(input: {
+  transactEnvironment: StellarTransactEnvironment | undefined;
+  owner: string;
+  publicSignals: string;
+  zkConfigNonce?: bigint;
+  ciphertextHex?: string;
+}): string {
+  const environment = requireNetworkEnvironment(input.transactEnvironment);
+  return deriveKytPassageId({
+    owner: input.owner,
+    publicSignals: input.publicSignals,
+    zkConfigNonce: input.zkConfigNonce ?? resolveZkConfigNonce(environment),
+    ...(input.ciphertextHex ? { ciphertextHex: input.ciphertextHex } : {}),
+  });
+}
+
+export async function signPrivateAddressMessageWithEnvironment(input: {
+  spendScalarHex: string;
+  message: string;
+}): Promise<string> {
+  const sdk = await getPrivacyPoolService().getInitializedSdk();
+  return signPrivateAddressMessageWithSdk({
+    sdk,
+    spendScalarHex: input.spendScalarHex,
+    message: input.message,
+  });
+}
+
+export async function verifyPrivateAddressMessageWithEnvironment(input: {
+  privateAddress: string;
+  message: string;
+  signature: string;
+}): Promise<boolean> {
+  const sdk = await getPrivacyPoolService().getInitializedSdk();
+  return verifyPrivateAddressMessageWithSdk({
+    sdk,
+    privateAddress: input.privateAddress,
+    message: input.message,
+    signature: input.signature,
+  });
 }
 
 export { type StellarTransactionDetails } from '../rpc/index.js';

@@ -20,6 +20,10 @@ This package provides:
 - `unsignedEscrowAuthorizationForSweep({ prepared, transactEnvironment, relayerPublicKey })` — simulates the relayer invocation and returns the unsigned claimant authorization entry to sign offline
 - Protocol fee: deposit, transfer, and withdraw quote Required Fee and attach a private Fee Output (2×2 for deposit/withdraw, 6×6 for transfer with change). Escrow sweep does not attach a Fee Output.
 - When KYT is configured, prepare attaches encrypted spend evidence and inspect sends it with the passage request. Direct submit and Protocol Relay both carry that evidence.
+- `signPrivateAddressMessage()` and `verifyPrivateAddressMessage()` sign and check a UTF-8 message with the account private-address spend scalar
+- `invoicePaymentBindingMessage()` builds the invoice-id, passage-id, and private-address message that a payer signs
+- `deriveKytPassageId()` recomputes the passage id from a pool owner, public signals, and optional ciphertext
+- `getTransactionDetails()` returns confirmation status plus pool owner, public signals, ciphertext, and output commitments when the transaction invoked the pool
 
 ## Browser Example
 

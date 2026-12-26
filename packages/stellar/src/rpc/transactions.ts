@@ -1,5 +1,6 @@
 import { Api } from '@stellar/stellar-sdk/rpc';
 import type { StellarTransactionConfirmationStatus } from '../state/domain/types.js';
+import { extractPoolTransactEvidenceFromEnvelope } from './extract-transact-evidence.js';
 import {
   extractInvokedPoolContractFromEnvelope,
   tryExtractTransferAmountRawFromMeta,
@@ -14,6 +15,11 @@ export type StellarTransactionDetails = {
   createdAt?: string;
   invokedPoolContractId?: string;
   transferAmountRaw?: string;
+  owner?: string;
+  zkConfigNonce?: string;
+  publicSignals?: string;
+  ciphertextHex?: string;
+  commitments?: string[];
 };
 
 export type StellarTransactionFetchReject =
@@ -48,6 +54,10 @@ function buildSuccessDetails(
           invokedPoolContractId,
         );
   const createdAtSeconds = readCreatedAtSeconds(response);
+  const evidence = extractPoolTransactEvidenceFromEnvelope(
+    response.envelopeXdr,
+    invokedPoolContractId,
+  );
   return {
     txHash,
     status: 'success',
@@ -57,6 +67,14 @@ function buildSuccessDetails(
       : { createdAt: new Date(createdAtSeconds * 1000).toISOString() }),
     ...(invokedPoolContractId === undefined ? {} : { invokedPoolContractId }),
     ...(transferAmountRaw === undefined ? {} : { transferAmountRaw }),
+    ...(evidence === undefined
+      ? {}
+      : {
+          owner: evidence.owner,
+          zkConfigNonce: evidence.zkConfigNonce.toString(),
+          publicSignals: evidence.publicSignals,
+          ...(evidence.ciphertextHex ? { ciphertextHex: evidence.ciphertextHex } : {}),
+        }),
   };
 }
 
