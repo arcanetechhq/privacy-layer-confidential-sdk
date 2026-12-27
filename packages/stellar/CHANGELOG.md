@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+### Minor Changes
+
+- e2030c0: Sign and verify private-address messages, recompute KYT passage ids, and return pool transaction evidence from getTransactionDetails.
+
 ## 0.9.1
 
 ### Patch Changes
