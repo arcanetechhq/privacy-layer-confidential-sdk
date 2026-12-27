@@ -7,6 +7,7 @@ import {
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import {
   BINDING_ZK_NONCE,
+  SHARED_ACCOUNT_ZK_CONFIG_NONCE,
   SIX_BY_SIX_BINDING_ZK_NONCE,
 } from '../environment/zk-config-nonce.js';
 import {
@@ -48,6 +49,13 @@ export const DEFAULT_STELLAR_ZK_CIRCUITS: Record<
     publicNInputs: 1,
     publicNOutputs: 1,
     circuit: BundledZkCircuit.SixBySix,
+  },
+  [SHARED_ACCOUNT_ZK_CONFIG_NONCE.toString()]: {
+    nIns: 4,
+    nOuts: 4,
+    publicNInputs: 1,
+    publicNOutputs: 1,
+    circuit: BundledZkCircuit.SharedAccount,
   },
 };
 

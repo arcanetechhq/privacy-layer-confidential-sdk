@@ -61,3 +61,9 @@ export type {
   SubmissionPath,
   SubmitPrivateOperationResult,
 } from './types.js';
+export { createSharedAccountRelay } from './shared-account-relay.js';
+export type {
+  CreateSharedAccountRelayInput,
+  SharedAccountRelayClient,
+  SharedAccountRelaySubmission,
+} from './shared-account-relay.js';

@@ -1,0 +1,46 @@
+import { newBook, type Book, type Runtime } from './book.js';
+import { core } from './core.js';
+import { SharedAccountError } from './errors.js';
+import { welcome } from './invitations.js';
+import { invite, registerAccount, requireMembers } from './members.js';
+
+export type NewAccountIntent = {
+  name: string;
+  /** Wallet addresses, the own one among them. Each needs a private address. */
+  members: readonly string[];
+  threshold: number;
+};
+
+export async function newAccount(
+  runtime: Runtime,
+  { name, members, threshold }: NewAccountIntent,
+): Promise<Book> {
+  const entries = await requireMembers(runtime, members);
+  const pubs = entries.map(({ pub }) => pub);
+  if (!core.inTeam(pubs, runtime.me)) {
+    throw new SharedAccountError('bad_team', 'You must be in the team.');
+  }
+  try {
+    const team = core.openTeam(pubs, threshold);
+    const account = core.createAccount(team, runtime.pool);
+    return {
+      ...newBook(account, { team, members }, { name }),
+      status: 'added',
+      unfinished: true,
+    };
+  } catch (error) {
+    throw new SharedAccountError('bad_team', (error as Error).message);
+  }
+}
+
+/** Registers the address and invites the members. Can be repeated after a failure at any point. */
+export async function finishCreation(runtime: Runtime, book: Book): Promise<void> {
+  const [first] = book.teams;
+  if (!first) {
+    return;
+  }
+  await registerAccount(runtime, book.account);
+  await welcome(runtime, book);
+  await invite(runtime, first.team, await requireMembers(runtime, first.members));
+  delete book.unfinished;
+}

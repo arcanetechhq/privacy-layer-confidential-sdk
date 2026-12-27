@@ -1,0 +1,97 @@
+import type { PublishedNote, PublishedOperation, RegistryEntry } from './core.js';
+import type { SharedAccountExchange } from './exchange.js';
+import type { SharedKey } from './secrets.js';
+import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
+
+/** The public state of the pool at one moment. */
+export type PoolSnapshot = {
+  leaves: readonly bigint[];
+  root: bigint;
+  siblings: (index: number) => readonly bigint[];
+  /** Operations of shared accounts, of all accounts, that the network still remembers. */
+  operations: readonly PublishedOperation[];
+  /** Notes published by any operation that the network still remembers. */
+  notes: readonly PublishedNote[];
+};
+
+export interface SharedAccountPool {
+  /** Contract address. */
+  address: string;
+  read(): Promise<PoolSnapshot>;
+  isSpent(nullifier: bigint): Promise<boolean>;
+  /** The private address registered for a Stellar address. */
+  lookup(address: string): Promise<RegistryEntry | undefined>;
+}
+
+export type SharedOperationProof = {
+  proofHex: string;
+  publicSignalsHex: string;
+  ciphertextHex: string;
+};
+
+export interface SharedAccountProver {
+  sharedKey: SharedKey;
+  prove(operation: sharedAccount.SharedOperation): Promise<SharedOperationProof>;
+}
+
+/** What the relayer needs to submit an operation. No member account shows up on the network. */
+export type SharedAccountSubmission = SharedOperationProof & {
+  poolContract: string;
+  zkConfigNonce: bigint;
+  outputNoteEphemeralScalars: string[];
+  /** Two notes, the account, the request and four outputs. */
+  applicationIdHints: string[];
+};
+
+export interface SharedAccountRelay {
+  /** Resolves when the network has accepted the operation, throws when it was refused. */
+  submit(submission: SharedAccountSubmission): Promise<{ txHash?: string }>;
+  /** Submits a signed registration of a shared account address and waits for the network. */
+  registerAddress(signedAuthorizationXdr: string): Promise<void>;
+}
+
+export type SharedAccountFee = { amount: bigint; collector: string };
+
+/** Keeps text between visits. The SDK encrypts everything before it gets here. */
+export interface SharedAccountStorage {
+  read(key: string): Promise<string | undefined>;
+  write(key: string, value: string): Promise<void>;
+}
+
+export type SharedAccountsConfig = {
+  member: {
+    /** The wallet of this person. */
+    address: string;
+    /** Private-address spend scalar of the wallet, hex. */
+    secretHex: string;
+  };
+  pool: SharedAccountPool;
+  registryContract: string;
+  exchange: SharedAccountExchange;
+  relay: SharedAccountRelay;
+  prover: SharedAccountProver;
+  storage: SharedAccountStorage;
+  /** Token contracts an account may hold. */
+  assets: readonly string[];
+  /** `association.audit_id`, a decimal field element. */
+  applicationId: string;
+  auditPublicKey: readonly [string, string];
+  /** Signs the registration of a new address. See `createRegistrationSigner`. */
+  signRegistration: SignRegistration;
+  /** Omit when the pool charges nothing. */
+  quoteFee?: (input: {
+    asset: string;
+    amount: bigint;
+    kind: 'payment' | 'withdrawal';
+  }) => Promise<SharedAccountFee | undefined>;
+  now?: () => number;
+};
+
+export type SignRegistration = (input: {
+  signerSeed: Uint8Array;
+  registryContract: string;
+  owner: string;
+  publicKey: readonly [bigint, bigint];
+  nkCommit: bigint;
+  proof: sharedAccount.Signature;
+}) => Promise<string>;

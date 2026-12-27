@@ -1,0 +1,134 @@
+import { Buffer } from 'buffer';
+import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
+import {
+  core,
+  type Pair,
+  type PublishedNote,
+  type PublishedOperation,
+  type SharedRequest,
+  type Signature,
+} from './core.js';
+import { isWellFormed } from './message-shape.js';
+import { sha256, type Channel } from './secrets.js';
+
+/** The number of a request is a hash of these two, so nobody can move the deadline of a signed request. */
+export type Deadline = { nonce: bigint; expiresAt: bigint };
+
+export type PaymentMessage = Deadline & {
+  kind: 'request';
+  purpose: 'payment' | 'withdrawal' | 'merge';
+  request: SharedRequest;
+  /** Stellar address of the payee, compared with the registry by everybody who signs. */
+  recipient?: string;
+  /** Token of the notes to merge. */
+  asset?: string;
+  comment?: string;
+};
+export type ChangeMessage = Deadline & {
+  kind: 'change';
+  request: SharedRequest;
+  /** Wallets of the next team, in the order of its keys. */
+  members: readonly string[];
+  /** Secrets of the next team, for each member who stays. */
+  sealed: readonly { to: Pair; secrets: string }[];
+};
+export type WelcomeMessage = {
+  kind: 'welcome';
+  /** Stellar address of the account. */
+  address: string;
+  invitation: sharedAccount.Invitation;
+  members: readonly string[];
+  name: string;
+};
+export type JoinMessage = {
+  kind: 'join';
+  /** Stellar address of the account. */
+  address: string;
+  invitation: sharedAccount.JoinInvitation;
+  name: string;
+  change: ChangeMessage;
+};
+export type SharedMessage =
+  | WelcomeMessage
+  | JoinMessage
+  | PaymentMessage
+  | ChangeMessage
+  | { kind: 'approval'; request: bigint; signature: Signature }
+  | {
+      kind: 'confirmation';
+      request: bigint;
+      confirmation: sharedAccount.Confirmation;
+    }
+  | { kind: 'decline' | 'cancel'; request: bigint }
+  | { kind: 'rename'; name: string }
+  | { kind: 'operation'; operation: PublishedOperation }
+  | { kind: 'incoming'; note: PublishedNote }
+  | { kind: 'opened' };
+
+const REQUEST_DOMAIN = 0x53_41_52_51n;
+
+export const requestId = ({ nonce, expiresAt }: Deadline): bigint =>
+  core.poseidon(REQUEST_DOMAIN, nonce, expiresAt);
+
+async function statement(channel: Channel, text: string): Promise<bigint> {
+  const digest = await sha256(`arcane-shared-account-message\n${channel.id}\n${text}`);
+  return core.poseidon(...core.halves(digest));
+}
+
+export async function sealMessage(
+  channel: Channel,
+  secret: bigint,
+  message: SharedMessage,
+): Promise<Buffer> {
+  const text = core.toMessage(message);
+  const signature = core.signFieldMessage(secret, await statement(channel, text));
+  return channel.seal(core.toMessage({ text, signature }));
+}
+
+export type ReadMessage = { from: Pair; message: SharedMessage };
+
+/** A message somebody signed for this channel, or `undefined`. Who may say what is decided by the caller. */
+export async function openMessage(
+  channel: Channel,
+  body: Uint8Array,
+): Promise<ReadMessage | undefined> {
+  const sealed = await channel.open(body);
+  if (sealed === undefined) {
+    return undefined;
+  }
+  try {
+    const { text, signature } = core.fromMessage<{
+      text: string;
+      signature: Signature;
+    }>(sealed);
+    if (!core.verifyFieldMessage(signature, await statement(channel, text))) {
+      return undefined;
+    }
+    const message = core.fromMessage<SharedMessage>(text);
+    return isWellFormed(message) ? { from: signature.pub, message } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const ENVELOPE_LENGTH = 512;
+
+export type Envelope = { pool: string; seed: string };
+
+/** All invitations have one length. */
+export const envelopeText = (envelope: Envelope): string =>
+  JSON.stringify(envelope).padEnd(ENVELOPE_LENGTH);
+
+export function readEnvelope(text: string): Envelope | undefined {
+  try {
+    const envelope = JSON.parse(text) as Partial<Envelope>;
+    if (typeof envelope.pool !== 'string' || typeof envelope.seed !== 'string') {
+      return undefined;
+    }
+    return Buffer.from(envelope.seed, 'hex').length === 32
+      ? { pool: envelope.pool, seed: envelope.seed }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}

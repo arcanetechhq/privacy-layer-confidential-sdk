@@ -1,6 +1,7 @@
 import {
   BINDING_ZK_NONCE,
   COMMITMENT_V2_ZK_NONCE,
+  SHARED_ACCOUNT_ZK_CONFIG_NONCE,
   SIX_BY_SIX_BINDING_ZK_NONCE,
   SIX_BY_SIX_ZK_NONCE,
   STANDARD_ZK_CONFIG_NONCE,
@@ -60,6 +61,15 @@ const SIX_BY_SIX_SHAPE: ZkLayoutShape = {
   nAuditSlots: 12,
   noteAuditLen: 12,
   noteOutputLen: 6,
+};
+const SHARED_ACCOUNT_SHAPE: ZkLayoutShape = {
+  nIns: 4,
+  nOuts: 4,
+  publicNInputs: 1,
+  publicNOutputs: 1,
+  nAuditSlots: 8,
+  noteAuditLen: 13,
+  noteOutputLen: 7,
 };
 
 function profileFromShape(
@@ -131,6 +141,14 @@ export function relayLayoutProfileForNonce(nonce: bigint): RelayLayoutProfile {
   }
   if (nonce === SIX_BY_SIX_BINDING_ZK_NONCE) {
     return profileFromShape(nonce, SIX_BY_SIX_SHAPE, V2_PUBLIC_INPUT_PREFIX_LEN, false);
+  }
+  if (nonce === SHARED_ACCOUNT_ZK_CONFIG_NONCE) {
+    return profileFromShape(
+      nonce,
+      SHARED_ACCOUNT_SHAPE,
+      V2_PUBLIC_INPUT_PREFIX_LEN,
+      false,
+    );
   }
   throw new Error(`Unknown ZK config nonce ${nonce.toString()}`);
 }

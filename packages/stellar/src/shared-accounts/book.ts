@@ -1,0 +1,128 @@
+import {
+  addressPair,
+  core,
+  hexToField,
+  type OpenTeam,
+  type Pair,
+  type PlacedNote,
+  type PublishedNote,
+  type PublishedOperation,
+  type SharedAccount,
+} from './core.js';
+import type { JoinMessage, SharedMessage } from './messages.js';
+import type { SharedAccountsConfig } from './ports.js';
+
+/** A team whose secrets this person holds, with the wallets of its members and the place in its channel. */
+export type TeamEntry = { team: OpenTeam; members: readonly string[]; after: number };
+export type Item = { team: bigint; from: Pair; message: SharedMessage };
+export type BookStatus = 'new' | 'added' | 'hidden';
+
+/** Everything one person knows about one account. Whatever people see is computed from it. */
+export type Book = {
+  account: SharedAccount;
+  name: string;
+  status: BookStatus;
+  /** Created here and not yet registered or announced. */
+  unfinished?: boolean;
+  /** For somebody who joined later: what the inviting member told about the former teams. */
+  joined?: JoinMessage['invitation'];
+  teams: TeamEntry[];
+  items: Item[];
+  /** Operations of this account, compared with the leaves of the pool. */
+  operations: PublishedOperation[];
+  incoming: { note: PlacedNote; published: PublishedNote }[];
+  /** Notes from team changes, compared with the leaves of the pool. */
+  handed: PlacedNote[];
+  /** Nullifiers used by something this person has not seen, for example by the open exit. */
+  spent: bigint[];
+  /** Places of payments to the account that can never be spent. */
+  unreadable: number[];
+  /** What was already looked at in the pool. */
+  seen: { operations: number; teams: number; notes: number };
+};
+
+export type Runtime = {
+  config: SharedAccountsConfig;
+  secret: bigint;
+  me: Pair;
+  pool: Pair;
+  assets: readonly Pair[];
+  app: bigint;
+  now: () => number;
+};
+
+export async function createRuntime(config: SharedAccountsConfig): Promise<Runtime> {
+  await core.loadSharedAccounts();
+  const secret = hexToField(config.member.secretHex);
+  return {
+    config,
+    secret,
+    me: core.publicKey(secret),
+    pool: addressPair(config.pool.address),
+    assets: config.assets.map((asset) => addressPair(asset)),
+    app: BigInt(config.applicationId),
+    now: config.now ?? Date.now,
+  };
+}
+
+export const newBook = (
+  account: SharedAccount,
+  entry: Omit<TeamEntry, 'after'>,
+  { name, joined }: { name: unknown; joined?: JoinMessage['invitation'] },
+): Book => ({
+  account,
+  name: plainText(name),
+  status: 'new',
+  ...(joined ? { joined } : {}),
+  teams: [{ ...entry, after: 0 }],
+  items: [],
+  operations: [],
+  incoming: [],
+  handed: [],
+  spent: [],
+  unreadable: [],
+  seen: { operations: 0, teams: 0, notes: 0 },
+});
+
+/** Text back to a book. Accounts and teams are computed again, so a damaged copy is refused. */
+export function readBook(text: string): Book {
+  const book = core.fromMessage<Book>(text);
+  return {
+    ...book,
+    name: plainText(book.name),
+    account: core.readAccount(book.account),
+    teams: book.teams.map((entry) => ({
+      ...entry,
+      team: core.readTeam(entry.team) as OpenTeam,
+    })),
+  };
+}
+
+export const operationKey = (operation: PublishedOperation): string =>
+  [operation.at, ...operation.signals].join(',');
+
+export function addOperation(book: Book, operation: PublishedOperation): boolean {
+  const key = operationKey(operation);
+  if (book.operations.some((known) => operationKey(known) === key)) {
+    return false;
+  }
+  book.operations.push(operation);
+  book.operations.sort((a, b) => a.at - b.at);
+  return true;
+}
+
+export function addNote(list: PlacedNote[], note: PlacedNote): boolean {
+  if (list.some(({ index }) => index === note.index)) {
+    return false;
+  }
+  list.push(note);
+  return true;
+}
+
+/** A name or comment. The text form of messages turns `12n` into a number, this turns it back. */
+export function plainText(value: unknown): string {
+  if (typeof value === 'bigint') {
+    return `${value}n`;
+  }
+  return typeof value === 'string' ? value : '';
+}
