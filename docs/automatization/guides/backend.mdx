@@ -173,6 +173,8 @@ export async function confirmSigned(
 }
 ```
 
+`confirm` derives the Plan ID from the Initial Deposit of the draft and stores the Plan under that id. A second Confirm of the same Plan returns the same Plan ID and does not submit the Initial Deposit again. Store the Plan under the id Confirm returns. Read a Plan by that id, or by an older sequential Plan ID that is already stored.
+
 `depositToSign` throws `DepositStepNotDueError` when the Plan has no Deposit waiting, and `DepositRefusedError` when the Fee quote is above the Step's Free tokens or the compliance check refuses it. For a later Deposit, pass the same invocation and the signed entries to `authorizeDeposit`.
 
 ## Count executed Steps

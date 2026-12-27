@@ -52,6 +52,7 @@ function slotFromCall(input: DepositCall): AlignedDepositSlot {
     asset: ['0', '0'],
     applicationId: '1',
     recipientPublicKeys: ['11', '22'],
+    nkCommit: '33',
     ...(input.escrowNonce ? { escrowNonce: input.escrowNonce } : {}),
     ...(input.recipientHi && input.recipientLo
       ? { recipientStellar: [input.recipientHi, input.recipientLo] }

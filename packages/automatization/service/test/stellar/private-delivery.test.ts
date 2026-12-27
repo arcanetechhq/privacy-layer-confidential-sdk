@@ -21,6 +21,8 @@ function opening(ownerPub: [string, string], commitment: string): NoteOpening {
     ownerPub,
     ownerPubHex: { x: 'aa', y: 'bb' },
     accumulator: '0',
+    nkCommit: '6',
+    spentNullifierHash: () => '0',
   };
 }
 

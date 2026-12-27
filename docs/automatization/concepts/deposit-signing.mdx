@@ -9,7 +9,7 @@ A Deposit moves tokens from the depositor's Stellar account into the pool. Stell
 
 The depositor signs one Deposit at a time. The signature covers the notes that Deposit creates and the current state of the pool. The service cannot use it to deposit into other notes, or reuse it for a later Deposit.
 
-The depositor signs the Initial Deposit when they confirm the Plan. They sign each intermediate Deposit when it becomes the next Step of the Plan. If the pool changes before the Deposit runs, the signature no longer matches, and the depositor signs again.
+The depositor signs the Initial Deposit when they confirm the Plan. Confirm returns a Plan ID derived from that Initial Deposit. They sign each intermediate Deposit when it becomes the next Step of the Plan. If the pool changes before the Deposit runs, the signature no longer matches, and the depositor signs again. The Plan ID stays the same.
 
 ## A missing signature pauses the Plan
 

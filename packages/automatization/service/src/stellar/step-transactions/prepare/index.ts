@@ -1,10 +1,6 @@
 export { auditPoint } from './checks.js';
-export {
-  PoolRootChangedError,
-  prepareStep,
-  type NoteOwners,
-  type PrepareContext,
-} from './prepare.js';
+export { prepareStep, type NoteOwners, type PrepareContext } from './prepare.js';
+export { PoolRootChangedError } from './pool-root-changed-error.js';
 export {
   createPreparedCache,
   invocationKey,

@@ -193,7 +193,7 @@ describe('one xccy Interest Deposit placement', () => {
       issuer: ISSUER,
     });
     expect(gSignatureCovers(transaction, setup.hash())).toBe(true);
-    const submitted = TransactionBuilder.fromXDR(placed.setup, NETWORK);
+    const submitted = TransactionBuilder.fromXdr(placed.setup, NETWORK);
     expect(submitted.operations.map((operation) => operation.type)).toEqual([
       'createAccount',
       'changeTrust',
@@ -283,7 +283,7 @@ function addressField(account: string, offset: number): string {
 }
 
 function rawPublicKey(account: string): Buffer {
-  return Keypair.fromPublicKey(account).rawPublicKey();
+  return Buffer.from(Keypair.fromPublicKey(account).rawPublicKey());
 }
 
 function envelopeBytes(envelope: string): Buffer {
@@ -333,10 +333,13 @@ function setupOperation(
   };
 }
 
-function gSignatureCovers(transaction: Transaction, hash: Buffer): boolean {
+function gSignatureCovers(
+  transaction: Transaction,
+  hash: Buffer | Uint8Array,
+): boolean {
   const signer = Keypair.fromPublicKey(CHAIN_INDEX_0_ACCOUNT);
   return transaction.signatures.some((signature) =>
-    signer.verify(hash, signature.signature()),
+    signer.verify(hash, signature.signature),
   );
 }
 
@@ -356,20 +359,24 @@ function openCall(envelope: string): {
     func: xdr.HostFunction;
     auth: xdr.SorobanAuthorizationEntry[];
   };
-  const invoked = operation.func.invokeContract();
-  const args = invoked.args();
-  const authorization = operation.auth[0]?.rootInvocation().toXDR();
-  if (!authorization) {
+  if (operation.func.type !== 'hostFunctionTypeInvokeContract') {
+    throw new Error('Placement envelope is not an invoke');
+  }
+  const invoked = operation.func.invokeContract;
+  const args = invoked.args;
+  const marketId = args[2];
+  const authorization = operation.auth[0]?.rootInvocation.toXdr();
+  if (!authorization || !marketId || marketId.type !== 'scvBytes') {
     throw new Error('Placement envelope has no authorization');
   }
   return {
-    contract: Address.fromScAddress(invoked.contractAddress()).toString(),
-    functionName: invoked.functionName().toString(),
-    marketId: Uint8Array.from(args[2]!.bytes()),
+    contract: Address.fromScAddress(invoked.contractAddress).toString(),
+    functionName: invoked.functionName.toString(),
+    marketId: Uint8Array.from(marketId.bytes.toBytes()),
     amount: BigInt(scValToNative(args[3]!) as string | number | bigint),
     floor: BigInt(scValToNative(args[4]!) as string | number | bigint),
-    hostFunction: operation.func.toXDR(),
-    authorization,
+    hostFunction: Buffer.from(operation.func.toXdr()),
+    authorization: Buffer.from(authorization),
   };
 }
 
@@ -384,23 +391,30 @@ function transferCall(envelope: string): {
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { auth: xdr.SorobanAuthorizationEntry[] };
-  const invocation = operation.auth[0]?.rootInvocation().subInvocations()[0];
-  if (!invocation) {
+  const invocation = operation.auth[0]?.rootInvocation.subInvocations[0];
+  if (
+    !invocation ||
+    invocation.function.type !== 'sorobanAuthorizedFunctionTypeContractFn'
+  ) {
     throw new Error('Placement authorization has no transfer');
   }
-  const invoked = invocation.function().contractFn();
-  const args = invoked.args();
+  const invoked = invocation.function.contractFn;
+  const args = invoked.args;
+  const amount = args[2];
+  if (!amount || amount.type !== 'scvI128') {
+    throw new Error('Placement authorization has no transfer');
+  }
   return {
-    contract: Address.fromScAddress(invoked.contractAddress()).toString(),
-    functionName: invoked.functionName().toString(),
+    contract: Address.fromScAddress(invoked.contractAddress).toString(),
+    functionName: invoked.functionName.toString(),
     from: Address.fromScVal(args[0]!).toString(),
     to: Address.fromScVal(args[1]!).toString(),
-    amount: args[2]!.i128().lo().toString(),
+    amount: amount.i128.lo.toString(),
   };
 }
 
 function transactionFrom(envelope: string): Transaction {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = TransactionBuilder.fromXdr(envelope, NETWORK);
   if (!(transaction instanceof Transaction)) {
     throw new TypeError('Expected a classic transaction.');
   }

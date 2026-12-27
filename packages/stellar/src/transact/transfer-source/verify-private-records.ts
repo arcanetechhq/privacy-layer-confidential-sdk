@@ -56,7 +56,6 @@ async function readPrivateRecordNullifierSpendStatus(input: {
     commitment: coin.commitment,
   });
   const nullifierHashHex = await getPrivacyPoolService().calculateNullifierHash(
-    coin.nullifier,
     privKeyScalarDecimalFromRecipientScalarHex(scalarHex),
     leafIndex,
   );

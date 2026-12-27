@@ -42,6 +42,7 @@ export {
   DepositStepNotDueError,
   FreeTokensBelowFloorError,
   InitialDepositIntervalError,
+  PlanIdMismatchError,
   PlanNotFoundError,
   UnderfundedPlanError,
   UnownedNoteError,

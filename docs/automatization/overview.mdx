@@ -3,7 +3,7 @@ title: Automate payouts offchain
 description: Draft a Plan, sign each Deposit, and let your service pay recipients on a schedule.
 ---
 
-Schedule private payouts from one asset. The depositor drafts a Plan, signs each Deposit, and your automation service pays each recipient when its interval has elapsed.
+Schedule private payouts from one asset. The depositor drafts a Plan, signs each Deposit, and your automation service pays each recipient when its interval has elapsed. Confirm returns a Plan ID the client can recompute from the same draft and read.
 
 A Plan is a list of Rows. A Deposit Row brings tokens into the pool from the depositor's Stellar account. A Payout Row pays a public amount to one Stellar account. The service runs each Row as one or more pool transactions, called Steps.
 

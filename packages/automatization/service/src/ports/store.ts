@@ -5,7 +5,7 @@ import type { FeeQuote } from './quotes.js';
 import type { DepositAuthorization } from './transact.js';
 
 export interface PlanRegistry {
-  allocateId(): Promise<string>;
+  remember(id: string): Promise<void>;
   ids(): Promise<readonly string[]>;
 }
 
@@ -69,8 +69,7 @@ export interface QuoteGuardStore
 
 export interface ConfirmStore
   extends
-    Pick<PlanRegistry, 'allocateId'>,
-    Pick<PlanDocuments, 'savePlan'>,
+    Pick<PlanDocuments, 'read' | 'savePlan'>,
     Pick<StepTimes, 'start'>,
     Pick<InitialQuotes, 'recordAcceptedInitialQuote'>,
     Pick<DepositMaterial, 'addDepositAuthorization'>,

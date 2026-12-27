@@ -1,5 +1,11 @@
 # @arcanetech/privacy-sdk-automatization-plan
 
+## 0.2.0
+
+### Minor Changes
+
+- ce5fb02: Confirm derives a stable Plan ID from the initial Deposit's pinned output commitments, and a second Confirm of that Plan ID returns the same Plan.
+
 ## 0.1.0
 
 ### Minor Changes

@@ -44,7 +44,7 @@ export async function signedExitEnvelope(input: {
     .addOperation(exitOperation(input, authorization))
     .setTimeout(ENVELOPE_TIMEOUT_SECONDS)
     .build()
-    .toXDR();
+    .toXdr();
 }
 
 export function settleInvocation(input: {

@@ -32,7 +32,7 @@ Revise one Step with `reviseFreeTokens`. Insert a Deposit with `insertDeposit`. 
 
 ## Confirm and run
 
-`depositToSign` returns the Deposit invocation and the entries the depositor signs. `confirm` checks the Plan, asks the ports for a quote and a proof, and stores the Plan. `read` returns that Plan. `authorizeDeposit` stores a Deposit authorization for the Step that is due. `runDueSteps` submits each due Step. `submitNextStep` submits the next Step and ignores only its interval.
+`depositToSign` returns the Deposit invocation and the entries the depositor signs. `confirm` checks the Plan, asks the ports for a quote and a proof, and stores the Plan. `confirm` derives the Plan ID from the Initial Deposit and returns that id. `read` returns that Plan. `authorizeDeposit` stores a Deposit authorization for the Step that is due. `runDueSteps` submits each due Step. `submitNextStep` submits the next Step and ignores only its interval.
 
 ```ts
 import {
@@ -54,6 +54,10 @@ await authorizeDeposit(id, authorization, { ...ports, store });
 await runDueSteps({ ...ports, store });
 await submitNextStep(id, { ...ports, store });
 ```
+
+A second `confirm` of the same Plan returns the same Plan ID. It does not submit the Initial Deposit again. A cancelled Plan keeps its Plan ID, and a retry does not resurrect it. `confirm` refuses a Plan whose Initial Deposit has no pinned output commitments. `confirm` throws `PlanIdMismatchError` when a stored Plan ID belongs to different Initial Deposit commitments. `read` still opens a Plan stored under an older sequential Plan ID.
+
+Recompute the Plan ID from the same draft with `planId` from `@arcanetech/privacy-sdk-automatization-plan`. A Plan that `read` returns means Confirm already happened, even if the Initial Deposit is still waiting to execute.
 
 `read` returns the Plan document. It does not return execution material or the Service scalar.
 

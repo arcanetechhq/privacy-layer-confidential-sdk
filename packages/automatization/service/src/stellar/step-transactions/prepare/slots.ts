@@ -88,6 +88,7 @@ export function pinnedInputWithdraws(
     readonly outputCount: number;
     readonly leaves: readonly string[];
     readonly root: string;
+    readonly depth: number;
   },
 ): AccumulatorWithdraw[] {
   const inclusionMask = Array.from(
@@ -112,7 +113,7 @@ export function pinnedInputWithdraws(
         asset_lo: context.notes.asset[1],
         application_id: context.notes.applicationId,
       },
-      { commitments: [...input.leaves] },
+      { commitments: [...input.leaves], depth: input.depth },
     );
     if (BigInt(witness.stateRoot) !== BigInt(input.root)) {
       throw new Error('Rebuilt Merkle root does not match the pool');

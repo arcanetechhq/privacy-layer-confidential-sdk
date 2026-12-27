@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0
+
+### Minor Changes
+
+- e2030c0: Sign and verify private-address messages, recompute KYT passage ids, and return pool transaction evidence from getTransactionDetails.
+
+## 0.9.1
+
+### Patch Changes
+
+- 3683c2c: Decode Protocol 30 ledger XDR with a single Stellar SDK 17.5.0.
+
+## 0.9.0
+
+### Minor Changes
+
+- 1c761dc: Attach encrypted spend evidence to Stellar KYT inspection and carry it through Protocol Relay packages.
+
 ## 0.8.6
 
 ### Patch Changes

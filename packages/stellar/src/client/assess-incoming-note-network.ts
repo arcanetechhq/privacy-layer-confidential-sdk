@@ -88,11 +88,7 @@ function createAssessIncomingNotePorts(input: {
         walletPublicKey,
         commitmentDecimal,
       }),
-    calculateNullifierHash: async (
-      nullifier,
-      privKeyScalarDecimal,
-      commitmentDecimal,
-    ) => {
+    calculateNullifierHash: async (privKeyScalarDecimal, commitmentDecimal) => {
       const leafIndex = await leafIndexDecimalForCommitment({
         environment,
         poolContractId,
@@ -100,7 +96,6 @@ function createAssessIncomingNotePorts(input: {
         commitment: commitmentDecimal,
       });
       return getPrivacyPoolService().calculateNullifierHash(
-        nullifier,
         privKeyScalarDecimal,
         leafIndex,
       );

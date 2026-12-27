@@ -29,7 +29,6 @@ export type AssessIncomingNotePorts = {
   recomputeCommitmentHex: (input: AssessIncomingNoteInput) => Promise<string>;
   hasCommitmentLeaf: (commitmentDecimal: string) => Promise<boolean>;
   calculateNullifierHash: (
-    nullifier: string,
     privKeyScalarDecimal: string,
     commitmentDecimal: string,
   ) => Promise<string>;
@@ -91,7 +90,6 @@ export async function assessIncomingNote(input: {
     return { kind: 'pending' };
   }
   const nullifierHashHex = await input.ports.calculateNullifierHash(
-    input.note.nullifier,
     privKeyScalarDecimalFromRecipientScalarHex(input.privKeyScalarHex),
     commitmentDecimal,
   );

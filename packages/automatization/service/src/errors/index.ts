@@ -4,6 +4,7 @@ export { AccumulatorMismatchError } from './accumulator-mismatch-error.js';
 export { DepositAuthorizationMismatchError } from './deposit-authorization-mismatch-error.js';
 export { DepositStepNotDueError } from './deposit-step-not-due-error.js';
 export { DepositRefusedError } from './deposit-refused-error.js';
+export { PlanIdMismatchError } from './plan-id-mismatch-error.js';
 export { PlanNotFoundError } from './plan-not-found-error.js';
 export { UnownedNoteError } from './unowned-note-error.js';
 export { UnderfundedPlanError } from './underfunded-plan-error.js';

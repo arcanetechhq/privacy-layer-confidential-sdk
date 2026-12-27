@@ -126,7 +126,7 @@ async function evidenceForPreparedSpend(
   if (!evidenceReady(input)) return {};
   const notes = await outputEvidenceNotes(input.slots);
   const trailer = inputTrailer(input.inputs);
-  if (notes === undefined || trailer === undefined) return {};
+  if (trailer === undefined) return {};
   const ephemeral = evidenceEphemeral(input);
   const outputCount = input.outputCount ?? input.sdk.getLayout().nOuts;
   return {

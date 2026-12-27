@@ -2,7 +2,8 @@ import {
   readPlan as readPlanDocument,
   type Plan,
 } from '@arcanetech/privacy-sdk-automatization-plan';
-import { getJson, postJson } from '../transport/index.js';
+import { postJson } from '../transport/index.js';
+import { confirmPlan, readSavedPlan } from './confirm-plan.js';
 import {
   depositSigningPoll,
   waitForDepositSigning,
@@ -121,16 +122,11 @@ function savedMethods(
   'confirm' | 'read' | 'initialDepositInvocation' | 'depositToSign' | 'authorizeDeposit'
 > {
   return {
-    async confirm(plan, sorobanAuthorization, depositor) {
-      const body = await postJson(baseUrl, '/plans', {
-        plan,
-        sorobanAuthorization,
-        ...depositorField(depositor),
-      });
-      return { id: requiredId(body) };
+    confirm(plan, sorobanAuthorization, depositor) {
+      return confirmPlan(baseUrl, plan, sorobanAuthorization, depositor);
     },
     read(id) {
-      return readPlan(getJson(baseUrl, `/plans/${encodeURIComponent(id)}`));
+      return readSavedPlan(baseUrl, id);
     },
     initialDepositInvocation(plan, depositor) {
       return requiredInvocation(
@@ -187,16 +183,4 @@ async function requiredInvocation(
 
 async function readPlan(pending: Promise<unknown>): Promise<Plan> {
   return readPlanDocument(await pending);
-}
-
-function requiredId(body: unknown): string {
-  if (
-    body === null ||
-    typeof body !== 'object' ||
-    !('id' in body) ||
-    typeof body.id !== 'string'
-  ) {
-    throw new Error('Missing plan id');
-  }
-  return body.id;
 }

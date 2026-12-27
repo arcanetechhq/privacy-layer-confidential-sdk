@@ -21,7 +21,7 @@ export interface PlacementAccountSetupInput {
 }
 
 export function placementAccountSetup(input: PlacementAccountSetupInput): string {
-  return setupBuilder(input).build().toXDR();
+  return setupBuilder(input).build().toXdr();
 }
 
 export function signPlacementAccountSetup(
@@ -37,7 +37,7 @@ export function signPlacementAccountSetup(
 export function signedPlacementAccountSetup(
   input: PlacementAccountSetupInput & { seed: Uint8Array; includeTrustline?: boolean },
 ): string {
-  return signedSetupTransaction(input).toXDR();
+  return signedSetupTransaction(input).toXdr();
 }
 
 function signedSetupTransaction(

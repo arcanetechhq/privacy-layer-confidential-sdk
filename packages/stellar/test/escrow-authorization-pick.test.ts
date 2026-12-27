@@ -27,7 +27,7 @@ function addressAuth(address: string): xdr.SorobanAuthorizationEntry {
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
       new xdr.SorobanAddressCredentials({
         address: new Address(address).toScAddress(),
-        nonce: new xdr.Int64('0'),
+        nonce: 0n,
         signatureExpirationLedger: 1,
         signature: xdr.ScVal.scvVoid(),
       }),
@@ -50,7 +50,7 @@ describe('unsigned escrow authorization from simulation', () => {
       auth: [sourceAuth(), addressAuth(OTHER), claimantEntry],
       claimantAddress: CLAIMANT,
     });
-    expect(xdrBase64).toBe(claimantEntry.toXDR('base64'));
+    expect(xdrBase64).toBe(claimantEntry.toXdr('base64'));
     expect(xdrBase64).not.toBe('AAAAAGVsc2Vjcm93LWF1dGgtZW50cnk=');
   });
 

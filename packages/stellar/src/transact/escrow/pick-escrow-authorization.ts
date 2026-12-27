@@ -2,11 +2,11 @@ import { Address, xdr } from '@stellar/stellar-sdk';
 
 function credentialAddress(entry: xdr.SorobanAuthorizationEntry): string | undefined {
   try {
-    const credentials = entry.credentials();
-    if (credentials.switch().name !== 'sorobanCredentialsAddress') {
+    const credentials = entry.credentials;
+    if (credentials.type !== 'sorobanCredentialsAddress') {
       return undefined;
     }
-    return Address.fromScAddress(credentials.address().address()).toString();
+    return Address.fromScAddress(credentials.address.address).toString();
   } catch {
     return undefined;
   }
@@ -21,5 +21,5 @@ export function pickUnsignedEscrowAuthorization(input: {
   if (!match) {
     throw new Error('Simulation did not return a claimant authorization entry.');
   }
-  return match.toXDR('base64');
+  return match.toXdr('base64');
 }

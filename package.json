@@ -51,6 +51,7 @@
     "node": ">=20.10.0"
   },
   "overrides": {
-    "@arcanetech/stellar-privacy-pool-zk-sdk": "file:../stellar-pool-zk-sdk/client-sdk"
+    "@arcanetech/stellar-privacy-pool-zk-sdk": "file:../stellar-pool-zk-sdk/client-sdk",
+    "@stellar/stellar-sdk": "17.5.0"
   }
 }

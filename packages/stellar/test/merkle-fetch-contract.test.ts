@@ -80,10 +80,11 @@ function leafEntry(leafIndex: number, seed: number) {
   const bytes = Buffer.alloc(32, seed);
   return {
     val: {
-      contractData: () => ({
-        key: () => treeLeafKeyScValue(leafIndex),
-        val: () => xdr.ScVal.scvBytes(bytes),
-      }),
+      type: 'contractData' as const,
+      contractData: {
+        key: treeLeafKeyScValue(leafIndex),
+        val: xdr.ScVal.scvBytes(bytes),
+      },
     },
   };
 }

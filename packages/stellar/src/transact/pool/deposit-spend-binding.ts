@@ -51,8 +51,7 @@ function ownerMode(slot: RealNote): bigint {
   return slot.escrowNonce === undefined || slot.escrowNonce === '0' ? 0n : 1n;
 }
 
-async function link0(slot: RealNote): Promise<bigint | undefined> {
-  if (slot.nkCommit === undefined) return undefined;
+async function link0(slot: RealNote): Promise<bigint> {
   const secret = BigInt(
     await secretFromDepositEphemeralScalarDecimal(slot.ephemeralKeyScalar),
   );
@@ -67,12 +66,11 @@ async function link0(slot: RealNote): Promise<bigint | undefined> {
 
 export async function outputEvidenceNotes(
   slots: readonly DepositSlot[],
-): Promise<Array<{ index: number; link0: bigint; nkCommit: bigint }> | undefined> {
+): Promise<Array<{ index: number; link0: bigint; nkCommit: bigint }>> {
   const notes: Array<{ index: number; link0: bigint; nkCommit: bigint }> = [];
   for (const [index, slot] of slots.entries()) {
     if (slot === 'dummy' || slot.value === '0') continue;
     const opening = await link0(slot);
-    if (opening === undefined || slot.nkCommit === undefined) return undefined;
     notes.push({ index, link0: opening, nkCommit: BigInt(slot.nkCommit) });
   }
   return notes;
@@ -98,11 +96,8 @@ export function evidenceHeaderLimbs(input: {
   ];
 }
 
-async function evidenceLimbs(
-  input: DepositSpendBindingInput,
-): Promise<bigint[] | undefined> {
+async function evidenceLimbs(input: DepositSpendBindingInput): Promise<bigint[]> {
   const notes = await outputEvidenceNotes(input.slots);
-  if (notes === undefined) return undefined;
   return evidenceHeaderLimbs({ ...input, notes });
 }
 
@@ -232,6 +227,6 @@ async function depositSpendBindingHex(
     return undefined;
   }
   const limbs = await evidenceLimbs(input);
-  if (limbs === undefined || limbs.length === 0) return undefined;
+  if (limbs.length === 0) return undefined;
   return sealLimbs(input, limbs);
 }

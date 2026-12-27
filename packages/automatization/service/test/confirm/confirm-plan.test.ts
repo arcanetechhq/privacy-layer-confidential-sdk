@@ -1,4 +1,9 @@
-import type { Deposit, Plan, Step } from '@arcanetech/privacy-sdk-automatization-plan';
+import {
+  planId,
+  type Deposit,
+  type Plan,
+  type Step,
+} from '@arcanetech/privacy-sdk-automatization-plan';
 import { expect, expectTypeOf, it } from 'vitest';
 import {
   AccumulatorMismatchError,
@@ -6,13 +11,11 @@ import {
   confirm,
   DepositAuthorizationMismatchError,
   insertDeposit,
-  PlanNotFoundError,
   read,
   UnownedNoteError,
   createMemoryPlanStore,
   type ConfirmDependencies,
   type MemoryPlanStore,
-  type PlanStore,
   type DepositAuthorization,
   type FeeQuoteRequest,
   type NoteDeriver,
@@ -216,14 +219,14 @@ it('rejects an earlier composition when the Fee quote is above Free tokens', asy
     },
     sorobanAuthorization: 'earlier-soroban-authorization',
   };
-  const stored = await plansAReadCanFind(dependencies.store);
+  const stored = await dependencies.store.ids();
 
   await expect(confirm(plan, earlier, dependencies)).rejects.toThrow(
     DepositAuthorizationMismatchError,
   );
   expect(service.order).toEqual(['quote']);
   expect(service.submissions).toEqual([]);
-  expect(await plansAReadCanFind(dependencies.store)).toBe(stored);
+  expect(await dependencies.store.ids()).toEqual(stored);
   expect(plan).not.toHaveProperty('id');
 });
 
@@ -382,22 +385,6 @@ it('confirms a later Deposit with no proof and no Deposit authorization', async 
   expect(depositAt(saved, 2).step.interval).toBe(7n);
 });
 
-async function plansAReadCanFind(store: Pick<PlanStore, 'read'>): Promise<number> {
-  let found = 0;
-  for (let number = 1; number <= 30; number += 1) {
-    try {
-      await read(`plan-${String(number)}`, store);
-      found += 1;
-    } catch (error) {
-      if (error instanceof PlanNotFoundError) {
-        return found;
-      }
-      throw error;
-    }
-  }
-  return found;
-}
-
 function planText(plan: Plan): string {
   return JSON.stringify(plan, (_key, value: unknown) =>
     typeof value === 'bigint' ? String(value) : value,
@@ -433,4 +420,97 @@ it('saves the Plan when the Initial Deposit submission fails and drops that auth
   expect(planText(saved)).not.toContain(SOROBAN_AUTHORIZATION);
   expect(planText(saved)).not.toContain(SERVICE_SCALAR);
   expect(planText(saved)).not.toContain(SERVICE_ACCOUNT);
+});
+
+it('confirms a Plan under the Plan ID derived from its initial Deposit', async () => {
+  const plan = composeExample();
+  const service = confirmingService();
+
+  const id = await confirm(plan, authorizationFor(plan), service.dependencies);
+
+  expect(id).toBe(await planId(plan));
+  expect(await service.dependencies.store.ids()).toEqual([id]);
+  await expect(read(id, service.dependencies.store)).resolves.toMatchObject({
+    noteRandom: plan.noteRandom,
+  });
+});
+
+it('returns the same Plan ID on a second Confirm and does not submit the initial Deposit again', async () => {
+  const plan = composeExample();
+  const service = confirmingService();
+  const authorization = authorizationFor(plan);
+
+  const first = await confirm(plan, authorization, service.dependencies);
+  const second = await confirm(plan, authorization, service.dependencies);
+
+  expect(second).toBe(first);
+  expect(service.submissions).toHaveLength(1);
+  expect(await service.dependencies.store.ids()).toEqual([first]);
+});
+
+it('returns the same Plan ID when Confirm is retried after the Plan was cancelled', async () => {
+  const plan = composeExample();
+  const service = confirmingService();
+  const authorization = authorizationFor(plan);
+  const id = await confirm(plan, authorization, service.dependencies);
+
+  await service.dependencies.store.cancel(id);
+  const retried = await confirm(plan, authorization, service.dependencies);
+
+  expect(retried).toBe(id);
+  expect(service.submissions).toHaveLength(1);
+  expect(await service.dependencies.store.isCancelled(id)).toBe(true);
+});
+
+it('refuses Confirm when the stored Plan ID belongs to different initial Deposit commitments', async () => {
+  const plan = composeExample();
+  const other = compose(
+    {
+      recipients: [{ account: 'erin-account', amount: 12n }],
+      freeTokenFloor: 2n,
+      standardInterval: 7n,
+    },
+    notes,
+  );
+  const service = confirmingService();
+  const id = await planId(plan);
+  await service.dependencies.store.savePlan(id, other);
+
+  await expect(
+    confirm(plan, authorizationFor(plan), service.dependencies),
+  ).rejects.toThrow('Plan ID does not match the initial Deposit');
+  expect(service.submissions).toEqual([]);
+});
+
+it('reads a Plan stored under an older sequential Plan ID', async () => {
+  const plan = composeExample();
+  const store = createMemoryPlanStore();
+  await store.savePlan('plan-1', plan);
+
+  await expect(read('plan-1', store)).resolves.toEqual(plan);
+});
+
+it('refuses Confirm when the initial Deposit has no pinned output commitments', async () => {
+  const plan: Plan = {
+    noteRandom: 'draft-random',
+    rows: [
+      {
+        kind: 'deposit',
+        amount: 2n,
+        step: {
+          freeTokens: 2n,
+          interval: 0n,
+          pinnedInputs: [],
+          pinnedOutputs: [],
+        },
+      },
+    ],
+  };
+  const service = confirmingService();
+
+  await expect(
+    confirm(plan, authorizationFor(plan), service.dependencies),
+  ).rejects.toThrow('A Plan ID requires initial Deposit pinned output commitments');
+  expect(service.submissions).toEqual([]);
+  expect(await service.dependencies.store.ids()).toEqual([]);
 });

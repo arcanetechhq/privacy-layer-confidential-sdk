@@ -38,8 +38,7 @@ export function adapterListing(input: {
   marketValue: xdr.ScVal | undefined;
 }): { tokenListed: boolean; marketListed: boolean } {
   return {
-    tokenListed:
-      input.tokenValue?.switch() === xdr.ScValType.scvBool() && input.tokenValue.b(),
+    tokenListed: input.tokenValue?.type === 'scvBool' && input.tokenValue.b,
     marketListed: marketIsListed(input.token, input.marketValue),
   };
 }
@@ -53,15 +52,15 @@ function termIsOpen(read: PlacementMarketRead): boolean {
 }
 
 function marketIsListed(token: string, value: xdr.ScVal | undefined): boolean {
-  if (!value || value.switch() !== xdr.ScValType.scvMap()) {
+  if (!value || value.type !== 'scvMap') {
     return false;
   }
   const fields = mapFields(value);
   const listedToken = fields.get('token');
   const enabled = fields.get('enabled');
   return (
-    enabled?.switch() === xdr.ScValType.scvBool() &&
-    enabled.b() &&
+    enabled?.type === 'scvBool' &&
+    enabled.b &&
     listedToken !== undefined &&
     addressOf(listedToken) === token
   );
@@ -69,10 +68,13 @@ function marketIsListed(token: string, value: xdr.ScVal | undefined): boolean {
 
 function mapFields(value: xdr.ScVal): Map<string, xdr.ScVal> {
   const fields = new Map<string, xdr.ScVal>();
-  for (const entry of value.map() ?? []) {
-    const key = entry.key();
-    if (key.switch() === xdr.ScValType.scvSymbol()) {
-      fields.set(key.sym().toString(), entry.val());
+  if (value.type !== 'scvMap') {
+    return fields;
+  }
+  for (const entry of value.map ?? []) {
+    const key = entry.key;
+    if (key.type === 'scvSymbol') {
+      fields.set(key.sym.toString(), entry.val);
     }
   }
   return fields;

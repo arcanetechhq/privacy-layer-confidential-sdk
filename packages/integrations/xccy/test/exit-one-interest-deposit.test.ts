@@ -156,7 +156,7 @@ describe('exit one matured Interest Deposit', () => {
     expect(settled.account).toBe(CHAIN_INDEX_0_ACCOUNT);
     expect(transaction.source).toBe(RELAY_ACCOUNT);
     expect(envelopeHasAccount(settled.envelope, WALLET_ACCOUNT)).toBe(false);
-    expect(invoked(settled.envelope).functionName().toString()).toBe('settle');
+    expect(invoked(settled.envelope).functionName.toString()).toBe('settle');
     expect(signatureVerifies(settled.envelope, CHAIN_INDEX_0_ACCOUNT)).toBe(true);
     expect(signatureVerifies(settled.envelope, WALLET_ACCOUNT)).toBe(false);
   });
@@ -177,10 +177,10 @@ describe('exit one matured Interest Deposit', () => {
     expect(deposited.account).toBe(CHAIN_INDEX_0_ACCOUNT);
     expect(transactionFrom(deposited.envelope).source).toBe(RELAY_ACCOUNT);
     expect(envelopeHasAccount(deposited.envelope, WALLET_ACCOUNT)).toBe(false);
-    expect(invoked(deposited.envelope).functionName().toString()).toBe('deposit');
+    expect(invoked(deposited.envelope).functionName.toString()).toBe('deposit');
     expect(signatureVerifies(deposited.envelope, CHAIN_INDEX_0_ACCOUNT)).toBe(true);
     expect(authBytes(deposited.envelope).includes(proof)).toBe(false);
-    expect(Buffer.from(invoked(deposited.envelope).toXDR()).includes(proof)).toBe(true);
+    expect(Buffer.from(invoked(deposited.envelope).toXdr()).includes(proof)).toBe(true);
     expect(authBytes(rebuilt.envelope).equals(authBytes(deposited.envelope))).toBe(
       true,
     );
@@ -269,16 +269,19 @@ function invoked(envelope: string): xdr.InvokeContractArgs {
   const operation = transaction.operations.find(
     (item) => item.type === 'invokeHostFunction',
   ) as { func: xdr.HostFunction };
-  return operation.func.invokeContract();
+  if (operation.func.type !== 'hostFunctionTypeInvokeContract') {
+    throw new Error('Expected invoke contract');
+  }
+  return operation.func.invokeContract;
 }
 
 function authBytes(envelope: string): Buffer {
   const entry = authEntry(envelope);
-  const root = entry?.rootInvocation().toXDR();
+  const root = entry?.rootInvocation.toXdr();
   if (!root) {
     throw new Error('Exit authorization is missing');
   }
-  return root;
+  return Buffer.from(root);
 }
 
 function authEntry(envelope: string): xdr.SorobanAuthorizationEntry | undefined {
@@ -291,7 +294,7 @@ function authEntry(envelope: string): xdr.SorobanAuthorizationEntry | undefined 
 
 function envelopeHasAccount(envelope: string, account: string): boolean {
   return Buffer.from(envelope, 'base64').includes(
-    Keypair.fromPublicKey(account).rawPublicKey(),
+    Buffer.from(Keypair.fromPublicKey(account).rawPublicKey()),
   );
 }
 
@@ -302,25 +305,38 @@ function signatureVerifies(envelope: string, account: string): boolean {
   }
   const preimage = buildAuthorizationEntryPreimage(entry, EXPIRATION_LEDGER, NETWORK);
   return Keypair.fromPublicKey(account).verify(
-    hash(preimage.toXDR()),
+    Buffer.from(hash(preimage.toXdr())),
     signatureOf(entry),
   );
 }
 
 function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
-  const signed = entry.credentials().address().signature().vec()?.[0]?.map();
+  const credentials = entry.credentials;
+  let address;
+  if (credentials.type === 'sorobanCredentialsAddress') {
+    address = credentials.address;
+  } else if (credentials.type === 'sorobanCredentialsAddressV2') {
+    address = credentials.addressV2;
+  }
+  if (!address) {
+    throw new Error('Exit authorization has no signature');
+  }
+  const first =
+    address.signature.type === 'scvVec' ? address.signature.vec?.[0] : undefined;
+  const signed = first?.type === 'scvMap' ? first.map : undefined;
   const signature = signed?.find(
-    (item) => item.key().sym()?.toString() === 'signature',
+    (item) => item.key.type === 'scvSymbol' && item.key.sym.toString() === 'signature',
   );
-  const bytes = signature?.val().bytes();
+  const bytes =
+    signature?.val.type === 'scvBytes' ? signature.val.bytes.toBytes() : undefined;
   if (!bytes) {
     throw new Error('Exit authorization has no signature');
   }
-  return bytes;
+  return Buffer.from(bytes);
 }
 
 function transactionFrom(envelope: string): Transaction {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = TransactionBuilder.fromXdr(envelope, NETWORK);
   if (!(transaction instanceof Transaction)) {
     throw new TypeError('Expected a classic transaction.');
   }

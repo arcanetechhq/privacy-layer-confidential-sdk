@@ -15,6 +15,7 @@ import type { BoundStellarNotes } from '../../notes/index.js';
 import type { SorobanPoolReader } from '../../pool/index.js';
 import type { FieldPair } from '../../shared/index.js';
 import { assertBalance, assertPinnedSignals, withdrawAddress } from './checks.js';
+import { PoolRootChangedError } from './pool-root-changed-error.js';
 import { simulateTransact, type PackedTransaction } from './simulate.js';
 import {
   applicationIdHints,
@@ -50,13 +51,6 @@ export type PreparedStep =
     }
   | { readonly refused: true; readonly reason: string };
 
-export class PoolRootChangedError extends Error {
-  constructor() {
-    super('Pool root changed before the proof');
-    this.name = 'PoolRootChangedError';
-  }
-}
-
 interface StepSlots {
   readonly root: string;
   readonly withdraws: WithdrawSlot[];
@@ -69,6 +63,7 @@ function withdrawsFor(input: {
   request: ProofRequest;
   leaves: readonly string[];
   root: string;
+  depth: number;
 }): WithdrawSlot[] {
   const { pinnedInputs, pinnedOutputs } = input.request.step;
   return pinnedInputWithdraws(input.context, input.planNotes, {
@@ -76,7 +71,43 @@ function withdrawsFor(input: {
     outputCount: pinnedOutputs.length,
     leaves: input.leaves,
     root: input.root,
+    depth: input.depth,
   });
+}
+
+async function poolWitnessState(
+  context: PrepareContext,
+  request: ProofRequest,
+): Promise<{
+  readonly leaves: readonly string[];
+  readonly root: string;
+  readonly depth: number;
+}> {
+  const pinned = request.step.pinnedInputs.length > 0;
+  const leaves = pinned ? await context.reader.readLeaves() : [];
+  const root = await context.reader.readRoot();
+  if (BigInt(root) !== BigInt(request.root)) {
+    throw new PoolRootChangedError();
+  }
+  const depth = pinned ? await context.reader.readDepth() : 0;
+  return { leaves, root, depth };
+}
+
+async function unspentDeposits(
+  context: PrepareContext,
+  unspent: ProofRequest['unspentNote'],
+): Promise<DepositSlot[]> {
+  const service = context.notes.servicePublicKey;
+  if (unspent === undefined || unspent.amount <= 0n) {
+    await context.ensureNoteOwners?.({ service });
+    return [];
+  }
+  const opened = context.notes.openUnspent(unspent.amount, unspent.scalar);
+  await context.ensureNoteOwners?.({
+    service,
+    unspent: { publicKey: opened.ownerPub, scalar: unspent.scalar },
+  });
+  return [depositFrom(context, opened, unspent.amount)];
 }
 
 async function stepSlots(
@@ -84,13 +115,16 @@ async function stepSlots(
   request: ProofRequest,
   planNotes: BoundStellarNotes,
 ): Promise<StepSlots> {
-  const { pinnedInputs, pinnedOutputs } = request.step;
-  const leaves = pinnedInputs.length === 0 ? [] : await context.reader.readLeaves();
-  const root = await context.reader.readRoot();
-  if (BigInt(root) !== BigInt(request.root)) {
-    throw new PoolRootChangedError();
-  }
-  const withdraws = withdrawsFor({ context, planNotes, request, leaves, root });
+  const { pinnedOutputs } = request.step;
+  const { leaves, root, depth } = await poolWitnessState(context, request);
+  const withdraws = withdrawsFor({
+    context,
+    planNotes,
+    request,
+    leaves,
+    root,
+    depth,
+  });
   const recipient =
     request.publicWithdrawal === 0n && request.recipient.startsWith('stpl1')
       ? request.recipient
@@ -110,17 +144,7 @@ async function stepSlots(
       }),
     );
   }
-  const unspent = request.unspentNote;
-  if (unspent !== undefined && unspent.amount > 0n) {
-    const opened = context.notes.openUnspent(unspent.amount, unspent.scalar);
-    deposits.push(depositFrom(context, opened, unspent.amount));
-    await context.ensureNoteOwners?.({
-      service: context.notes.servicePublicKey,
-      unspent: { publicKey: opened.ownerPub, scalar: unspent.scalar },
-    });
-  } else {
-    await context.ensureNoteOwners?.({ service: context.notes.servicePublicKey });
-  }
+  deposits.push(...(await unspentDeposits(context, request.unspentNote)));
   if (
     deposits.length > context.layout.nOuts ||
     withdraws.length > context.layout.nIns

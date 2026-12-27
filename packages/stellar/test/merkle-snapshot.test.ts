@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CoinData, PrivacyPoolSDK } from '@arcanetech/stellar-privacy-pool-zk-sdk';
+import {
+  POOL_MERKLE_TREE_DEPTH,
+  type CoinData,
+  type PrivacyPoolSDK,
+} from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { extendMerkleSnapshotNodes } from '../src/transact/merkle/extend-snapshot.js';
 import type { LeanImtSessionApi } from '../src/transact/merkle/lean-imt-api.js';
 import { merkleSnapshotToStateFile } from '../src/transact/merkle/state-file.js';
@@ -75,7 +79,7 @@ describe('merkleSnapshotToStateFile', () => {
         merkleRootHex: 'root-a',
         nodes: [{ level: 1, index: 0, value: '1' }],
       }),
-    ).toEqual({ commitments: ['1', '2'], depth: 31 });
+    ).toEqual({ commitments: ['1', '2'], depth: POOL_MERKLE_TREE_DEPTH });
     expect(
       merkleSnapshotToStateFile({
         commitments: ['1', '2'],

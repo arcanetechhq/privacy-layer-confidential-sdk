@@ -2,10 +2,8 @@ import { Buffer } from 'buffer';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveTransferRecipientFromChain } from '../src/contracts/registry/resolve-transfer-recipient.js';
 import type { StellarContractContext } from '../src/contracts/contract-context.js';
-import {
-  configurePrivacyPoolService,
-  type PrivacyPoolService,
-} from '../src/transact/pool/singleton.js';
+import type { PrivacyPoolService } from '../src/transact/pool/service.js';
+import { configurePrivacyPoolService } from '../src/transact/pool/singleton.js';
 
 const NK_COMMIT = Buffer.from('33'.repeat(32), 'hex');
 

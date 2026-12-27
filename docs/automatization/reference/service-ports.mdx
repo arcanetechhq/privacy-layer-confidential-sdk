@@ -71,7 +71,7 @@ Keeps confirmed Plans and everything needed to run them. `PlanStore` is seven ro
 
 ```ts
 interface PlanRegistry {
-  allocateId(): Promise<string>;
+  remember(id: string): Promise<void>;
   ids(): Promise<readonly string[]>;
 }
 
@@ -148,7 +148,7 @@ const store = composePlanStore({
   halfway leaves the rows it already wrote. Run one use case at a time per Plan.
 </Warning>
 
-**SDK implementation:** `createMemoryPlanStore()` keeps everything in memory and numbers ids from `plan-1`. `clear()` empties it. To keep Plans across restarts, see [Persist Plans](/automatization/guides/backend#persist-plans).
+**SDK implementation:** `createMemoryPlanStore()` keeps everything in memory and lists the Plan IDs that have been saved. `clear()` empties it. To keep Plans across restarts, see [Persist Plans](/automatization/guides/backend#persist-plans).
 
 ## Clock
 

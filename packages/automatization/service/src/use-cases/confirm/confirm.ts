@@ -1,5 +1,6 @@
 import { confirmOverFreeTokens, confirmQuoted } from './confirm-initial.js';
 import {
+  planId,
   underfundedSteps,
   type Deposit,
   type PinnedNote,
@@ -8,6 +9,8 @@ import {
 } from '@arcanetech/privacy-sdk-automatization-plan';
 import {
   AccumulatorMismatchError,
+  PlanIdMismatchError,
+  PlanNotFoundError,
   UnderfundedPlanError,
   UnownedNoteError,
 } from '../../errors/index.js';
@@ -30,6 +33,35 @@ function initialDeposit(plan: Plan): Deposit {
     throw new Error('Plan must start with an Initial Deposit');
   }
   return row;
+}
+
+async function existingPlanId(
+  plan: Plan,
+  dependencies: ConfirmDependencies,
+): Promise<string | undefined> {
+  const id = await planId(plan);
+  try {
+    const stored = await dependencies.store.read(id);
+    if (!sameInitialCommitments(stored, plan)) {
+      throw new PlanIdMismatchError();
+    }
+    return id;
+  } catch (error) {
+    if (error instanceof PlanNotFoundError) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function sameInitialCommitments(stored: Plan, plan: Plan): boolean {
+  return commitmentKey(stored) === commitmentKey(plan);
+}
+
+function commitmentKey(plan: Plan): string {
+  return initialDeposit(plan)
+    .step.pinnedOutputs.map((note) => note.commitment)
+    .join('\n');
 }
 
 function stepsIn(plan: Plan): Step[] {
@@ -128,6 +160,10 @@ export async function confirm(
   }
   assertAccumulators(plan);
   await assertOwned(plan, dependencies);
+  const existing = await existingPlanId(plan, dependencies);
+  if (existing !== undefined) {
+    return existing;
+  }
   const deposit = initialDeposit(plan);
   const quote = await dependencies.feeQuotes.quote(
     quoteRequest(deposit.step, deposit.amount, 0n),

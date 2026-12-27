@@ -198,7 +198,7 @@ function addressHalf(account: string, offset: number): Buffer {
 }
 
 function rawPublicKey(account: string): Buffer {
-  return Keypair.fromPublicKey(account).rawPublicKey();
+  return Buffer.from(Keypair.fromPublicKey(account).rawPublicKey());
 }
 
 function envelopeHasAccount(envelope: string, account: string): boolean {
@@ -217,13 +217,20 @@ function placedPosition(envelope: string): { account: string; transferFrom: stri
     func: xdr.HostFunction;
     auth: xdr.SorobanAuthorizationEntry[];
   };
-  const args = operation.func.invokeContract().args();
-  const transfer = operation.auth[0]?.rootInvocation().subInvocations()[0];
+  if (operation.func.type !== 'hostFunctionTypeInvokeContract') {
+    throw new Error('Placement envelope is not an invoke');
+  }
+  const args = operation.func.invokeContract.args;
+  const transfer = operation.auth[0]?.rootInvocation.subInvocations[0];
+  if (
+    !transfer ||
+    transfer.function.type !== 'sorobanAuthorizedFunctionTypeContractFn'
+  ) {
+    throw new Error('Placement authorization has no transfer');
+  }
   return {
     account: Address.fromScVal(args[0]!).toString(),
-    transferFrom: Address.fromScVal(
-      transfer!.function().contractFn().args()[0]!,
-    ).toString(),
+    transferFrom: Address.fromScVal(transfer.function.contractFn.args[0]!).toString(),
   };
 }
 
@@ -238,25 +245,38 @@ function signatureVerifies(envelope: string, account: string): boolean {
   }
   const preimage = buildAuthorizationEntryPreimage(entry, EXPIRATION_LEDGER, NETWORK);
   return Keypair.fromPublicKey(account).verify(
-    hash(preimage.toXDR()),
+    Buffer.from(hash(preimage.toXdr())),
     signatureOf(entry),
   );
 }
 
 function signatureOf(entry: xdr.SorobanAuthorizationEntry): Buffer {
-  const signed = entry.credentials().address().signature().vec()?.[0]?.map();
+  const credentials = entry.credentials;
+  let address;
+  if (credentials.type === 'sorobanCredentialsAddress') {
+    address = credentials.address;
+  } else if (credentials.type === 'sorobanCredentialsAddressV2') {
+    address = credentials.addressV2;
+  }
+  if (!address) {
+    throw new Error('Placement authorization has no signature');
+  }
+  const first =
+    address.signature.type === 'scvVec' ? address.signature.vec?.[0] : undefined;
+  const signed = first?.type === 'scvMap' ? first.map : undefined;
   const signature = signed?.find(
-    (item) => item.key().sym()?.toString() === 'signature',
+    (item) => item.key.type === 'scvSymbol' && item.key.sym.toString() === 'signature',
   );
-  const bytes = signature?.val().bytes();
+  const bytes =
+    signature?.val.type === 'scvBytes' ? signature.val.bytes.toBytes() : undefined;
   if (!bytes) {
     throw new Error('Placement authorization has no signature');
   }
-  return bytes;
+  return Buffer.from(bytes);
 }
 
 function transactionFrom(envelope: string): Transaction {
-  const transaction = TransactionBuilder.fromXDR(envelope, NETWORK);
+  const transaction = TransactionBuilder.fromXdr(envelope, NETWORK);
   if (!(transaction instanceof Transaction)) {
     throw new TypeError('Expected a classic transaction.');
   }

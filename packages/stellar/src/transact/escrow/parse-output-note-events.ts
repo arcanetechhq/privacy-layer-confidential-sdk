@@ -3,49 +3,30 @@ import type { EscrowOutputNoteCiphertextEvent } from './reconstruct-escrow-note.
 
 const FIELD_BYTE_LENGTH = 32;
 const FIELD_HEX_LENGTH = 64;
-const CONTRACT_EVENT_BODY_V0 = 0;
 const OUTPUT_NOTE_TOPIC_COUNT = 3;
 
 function extractSymbol(value: xdr.ScVal): string | undefined {
-  try {
-    if (value.switch().name === 'scvSymbol') {
-      return value.sym().toString();
-    }
-    if (value.switch().name === 'scvString') {
-      return value.str().toString();
-    }
-  } catch {
-    return undefined;
+  if (value.type === 'scvSymbol') {
+    return value.sym.toString();
+  }
+  if (value.type === 'scvString') {
+    return value.str.toString();
   }
   return undefined;
 }
 
 function readBytes(value: xdr.ScVal | undefined): Buffer | undefined {
-  if (!value) {
+  if (!value || value.type !== 'scvBytes') {
     return undefined;
   }
-  try {
-    if (value.switch().name !== 'scvBytes') {
-      return undefined;
-    }
-    return Buffer.from(value.bytes());
-  } catch {
-    return undefined;
-  }
+  return Buffer.from(value.bytes.toBytes());
 }
 
 function readU32(value: xdr.ScVal | undefined): number | undefined {
-  if (!value) {
+  if (!value || value.type !== 'scvU32') {
     return undefined;
   }
-  try {
-    if (value.switch().name !== 'scvU32') {
-      return undefined;
-    }
-    return value.u32();
-  } catch {
-    return undefined;
-  }
+  return value.u32;
 }
 
 function fieldHex(bytes: Buffer): string {
@@ -65,37 +46,29 @@ function ciphertextLimbs(bytes: Buffer): string[] {
 
 function payloadMap(data: xdr.ScVal): Map<string, xdr.ScVal> {
   const entries = new Map<string, xdr.ScVal>();
-  try {
-    if (data.switch().name !== 'scvMap') {
-      return entries;
-    }
-    const mapped = data.map();
-    if (!mapped) {
-      return entries;
-    }
-    for (const entry of mapped) {
-      const key = extractSymbol(entry.key());
-      if (key) {
-        entries.set(key, entry.val());
-      }
-    }
-  } catch {
+  if (data.type !== 'scvMap') {
     return entries;
+  }
+  const mapped = data.map;
+  if (!mapped) {
+    return entries;
+  }
+  for (const entry of mapped) {
+    const key = extractSymbol(entry.key);
+    if (key) {
+      entries.set(key, entry.val);
+    }
   }
   return entries;
 }
 
-function hashToBuffer(value: unknown): Buffer | undefined {
-  return Buffer.isBuffer(value) ? value : undefined;
-}
-
 function eventContractId(event: xdr.ContractEvent): string | undefined {
   try {
-    const contractId = hashToBuffer(event.contractId());
+    const contractId = event.contractId;
     if (!contractId) {
       return undefined;
     }
-    return StrKey.encodeContract(contractId);
+    return StrKey.encodeContract(Buffer.from(contractId.toBytes()));
   } catch {
     return undefined;
   }
@@ -109,14 +82,14 @@ function eventMatchesPool(event: xdr.ContractEvent, poolAddress: string): boolea
 function outputNoteEventBody(
   event: xdr.ContractEvent,
 ): xdr.ContractEventV0 | undefined {
-  if (event.type().name !== 'contract') {
+  if (event.type.name !== 'contract') {
     return undefined;
   }
-  const body = event.body();
-  if (body.switch() !== CONTRACT_EVENT_BODY_V0) {
+  const body = event.body;
+  if (body.type !== 'v0') {
     return undefined;
   }
-  return body.v0();
+  return body.v0;
 }
 
 function outputNoteFromPayload(
@@ -157,7 +130,7 @@ export function parseEscrowOutputNoteEvent(
     return undefined;
   }
   const v0 = outputNoteEventBody(event);
-  const topics = v0?.topics();
+  const topics = v0?.topics;
   if (!v0 || !Array.isArray(topics) || topics.length < OUTPUT_NOTE_TOPIC_COUNT) {
     return undefined;
   }
@@ -167,5 +140,5 @@ export function parseEscrowOutputNoteEvent(
   ) {
     return undefined;
   }
-  return outputNoteFromPayload(topics, payloadMap(v0.data()));
+  return outputNoteFromPayload(topics, payloadMap(v0.data));
 }

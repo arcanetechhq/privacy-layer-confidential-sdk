@@ -5,7 +5,9 @@ export {
   type DepositSigner,
 } from './signing/index.js';
 export {
+  ConfirmValidationError,
   createPlanClient,
+  PlanNotFoundError,
   type PlanClient,
   type PlanRecipient,
   type PreparedDepositInvocation,

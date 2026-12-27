@@ -146,12 +146,11 @@ export class PrivacyPoolService {
   }
 
   async calculateNullifierHash(
-    nullifier: string,
     privKeyScalar: string,
     leafIndex: string,
   ): Promise<string> {
     const sdk = await this.getInitializedSdk();
-    return sdk.calculateNullifierHash(nullifier, privKeyScalar, leafIndex);
+    return sdk.calculateNullifierHash(privKeyScalar, leafIndex);
   }
   async prepareWithdrawTransactProof(parameters: {
     coin: CoinData;

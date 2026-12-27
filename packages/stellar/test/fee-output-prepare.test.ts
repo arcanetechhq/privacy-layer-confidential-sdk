@@ -54,6 +54,7 @@ function slotFromCall(input: DepositCall): AlignedDepositSlot {
     asset: ['0', '0'],
     applicationId: APPLICATION_ID,
     recipientPublicKeys: ['11', '22'],
+    nkCommit: '33',
   };
   const coin: CoinData = {
     value: input.amountStroops.toString(),
