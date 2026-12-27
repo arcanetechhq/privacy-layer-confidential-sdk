@@ -1,5 +1,12 @@
 # @arcanetech/privacy-sdk-automatization-service
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [e2030c0]
+  - @arcanetech/privacy-sdk-stellar@0.10.0
+
 ## 0.2.1
 
 ### Patch Changes
