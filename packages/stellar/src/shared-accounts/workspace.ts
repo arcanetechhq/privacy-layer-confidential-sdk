@@ -1,10 +1,11 @@
 import type { Book, Runtime } from './book.js';
 import { readChannels } from './channels.js';
-import { fieldHex } from './core.js';
+import { fieldHex, type PublishedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { finishCreation } from './creation.js';
 import { readAll } from './exchange.js';
 import { mergeBook, openInvitation } from './invitations.js';
+import { findKeptNotes } from './kept-notes.js';
 import { accountAddress } from './members.js';
 import { syncPool } from './pool-sync.js';
 import type { PoolSnapshot } from './ports.js';
@@ -84,7 +85,11 @@ export class Workspace {
     const snapshot = await this.runtime.config.pool.read();
     await this.readInvitations(snapshot);
     for (const book of this.store.books) {
-      await this.syncBook(book, snapshot);
+      await this.syncBook(
+        book,
+        snapshot,
+        await findKeptNotes(this.runtime, book, snapshot),
+      );
     }
   }
 
@@ -102,13 +107,17 @@ export class Workspace {
     return { book, state: readState(this.runtime, book), snapshot };
   }
 
-  private async syncBook(book: Book, snapshot: PoolSnapshot): Promise<void> {
+  private async syncBook(
+    book: Book,
+    snapshot: PoolSnapshot,
+    kept: readonly PublishedNote[] = [],
+  ): Promise<void> {
     this.upToDate.delete(book);
     if (book.unfinished) {
       await finishCreation(this.runtime, book);
     }
     await readChannels(this.runtime, book);
-    const { complete } = await syncPool(this.runtime, book, snapshot);
+    const { complete } = await syncPool(this.runtime, book, snapshot, kept);
     if (complete) {
       this.upToDate.add(book);
     }

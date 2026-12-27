@@ -23,6 +23,7 @@ This package provides:
 - `signPrivateAddressMessage()` and `verifyPrivateAddressMessage()` sign and check a UTF-8 message with the account private-address spend scalar
 - `invoicePaymentBindingMessage()` builds the invoice-id, passage-id, and private-address message that a payer signs
 - `deriveKytPassageId()` recomputes the passage id from a pool owner, public signals, and optional ciphertext
+- `createStellarSharedAccounts()` holds accounts that belong to several people: M of N members approve every operation
 - `getTransactionDetails()` returns confirmation status plus pool owner, public signals, ciphertext, and output commitments when the transaction invoked the pool
 
 ## Browser Example
@@ -75,4 +76,5 @@ The Stellar preset loads proving artifacts from the CDN baked into `@arcanetech/
 
 - [Root README](../../README.md)
 - [Public withdraw](../../docs/application-development/how-to/public-withdraw.mdx)
+- [Shared accounts](../../docs/application-development/how-to/shared-accounts.mdx)
 - [State methods](../../docs/integration/data-sources.mdx)

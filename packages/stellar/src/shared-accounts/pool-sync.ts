@@ -246,7 +246,11 @@ export async function syncPool(
   runtime: Runtime,
   book: Book,
   snapshot: PoolSnapshot,
+  kept: readonly PublishedNote[] = [],
 ): Promise<{ complete: boolean }> {
+  for (const note of kept) {
+    takeNote(book, note);
+  }
   await takeReported(runtime, book, snapshot);
   takePoolOperations(runtime, book, snapshot);
   takePoolNotes(book, snapshot);

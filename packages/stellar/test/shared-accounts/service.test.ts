@@ -1,5 +1,6 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { fieldHex } from '../../src/shared-accounts/core.js';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
 import { EURC, Network, USDC } from './network.js';
 import { Person, soon } from './person.js';
@@ -261,6 +262,41 @@ describe('device of a member', { timeout: PATIENCE }, () => {
     await bob!.approve(id, again);
     await eve.send(id, again);
     expect(await balance(ann!)).toBe(55n);
+  });
+
+  it('gets payments the network forgot from a private-data service', async () => {
+    network.pay(address, 100n);
+    network.pay(address, 7n, { asset: EURC });
+    const { notes } = network.snapshot();
+    network.forget();
+    expect(await balance(apps[0]!)).toBe(0n);
+    const [eve] = people.slice(2);
+    const asked: string[] = [];
+    eve!.overrides = {
+      findNotes: async ({ privateAddress, asset }) => {
+        asked.push(privateAddress);
+        if (asset !== USDC) {
+          throw new Error('offline');
+        }
+        const real = notes.map(({ leaf, ephemeralKey, ciphertext }) => ({
+          commitment: fieldHex(leaf),
+          ephemeralX: fieldHex(ephemeralKey[0]),
+          ephemeralY: fieldHex(ephemeralKey[1]),
+          encryptedData: ciphertext.map((limb) => fieldHex(limb)).join(''),
+        }));
+        const [first] = real;
+        return [
+          { ...first!, encryptedData: 'broken' },
+          { ...first!, commitment: fieldHex(5n) },
+          first!,
+        ];
+      },
+    };
+    const app = await eve!.start();
+    expect(await balance(app)).toBe(100n);
+    expect(asked[0]).toMatch(/^stpl1/u);
+    // The others learn it from the member who asked.
+    expect(await balance(apps[0]!)).toBe(100n);
   });
 
   it('signs nothing while an operation is unknown to this device', async () => {

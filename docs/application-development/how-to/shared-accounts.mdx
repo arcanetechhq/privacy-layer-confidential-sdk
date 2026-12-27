@@ -1,0 +1,187 @@
+---
+title: Share an account
+description: Hold private money together and approve every payment with M of N members
+---
+
+A shared account belongs to several people. Every payment, withdrawal, and team change needs the approval of `threshold` members. The account has an ordinary Stellar address that anybody can pay to privately.
+
+## What others see
+
+| Operation | Public | Private |
+| --- | --- | --- |
+| Payment to the account | Nothing new: it looks like any other private payment | That the payee is a shared account |
+| Payment from the account | That some shared account made an operation | Which account, its members, payee, asset, amount |
+| Withdrawal | Recipient, asset, amount | Which account, its members |
+| Team change | That some shared account made an operation | Which account, both teams |
+
+A relayer submits every operation, so no member shows up on the network. The members of an account see everything in it.
+
+## Create the service
+
+Create the [privacy client](/application-development/setup) first. It configures the parts that shared accounts reuse.
+
+```tsx
+import { createStellarSharedAccounts } from '@arcanetech/privacy-sdk-stellar';
+import { createSharedAccountRelay } from '@arcanetech/privacy-sdk-relay';
+
+const accounts = await createStellarSharedAccounts({
+  environment: transactEnvironment,
+  member: { address: walletAddress, secretHex: privateAddressScalarHex },
+  exchangeOrigin: 'https://exchange.example.com',
+  relay: createSharedAccountRelay({ origin: 'https://relay.example.com' }),
+  storage: {
+    read: async (key) => (await database.get(key)) ?? undefined,
+    write: (key, value) => database.set(key, value),
+  },
+  assets: [usdcContract],
+});
+```
+
+- `member.secretHex` is the scalar of the wallet's registered private address. Every member needs a registered private address.
+- `exchangeOrigin` is the service where members leave requests for each other. Messages are encrypted before they leave the device.
+- `storage` gets encrypted text only. Keep it between visits.
+- `assets` lists the token contracts the application supports. Money in other tokens is not shown.
+
+<Warning>
+  Public nodes keep payments for a few days. Pass `findNotes` to read older payments from your private-data service. Without it, one member has to open the account within those days after each incoming payment.
+</Warning>
+
+```tsx
+const accounts = await createStellarSharedAccounts({
+  ...config,
+  findNotes: ({ privateAddress, asset }) =>
+    outputNotes.find({ privateAddress, asset }),
+});
+```
+
+## Create an account
+
+```tsx
+const account = await accounts.create({
+  name: 'Treasury',
+  members: [walletAddress, borisAddress, veraAddress],
+  threshold: 2,
+});
+console.log(account.address);
+```
+
+The other members find the account at their next `sync()`. It has the status `new` until they add or hide it.
+
+```tsx
+const [invited] = (await accounts.sync()).filter(({ status }) => status === 'new');
+if (invited) {
+  await accounts.setStatus(invited.id, 'added');
+}
+```
+
+If `create()` fails half-way, call `sync()` again. The creation continues from where it stopped.
+
+## Pay
+
+The author approves the payment by preparing it.
+
+```tsx
+const requestId = await accounts.pay(account.id, {
+  kind: 'payment',
+  recipient: supplierAddress,
+  asset: usdcContract,
+  amount: 370_0000000n,
+  expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+  comment: 'Invoice 7',
+});
+```
+
+Use `kind: 'withdrawal'` to pay to a public balance.
+
+Another member reads the request, checks it, and approves it. Show `summary`: the SDK computes it from what is signed. The comment is the author's own text.
+
+```tsx
+const [current] = await accounts.sync();
+const request = current?.requests.find(({ id }) => id === requestId);
+if (request?.canApprove) {
+  await accounts.approve(account.id, requestId);
+}
+```
+
+Any member sends it when `canSend` is true.
+
+```tsx
+const { txHash } = await accounts.send(account.id, requestId);
+```
+
+`summary.waitsForClaim` is true when the recipient has no private address yet. The money waits until the recipient registers and claims it.
+
+## Cancel and decline
+
+`cancel()` stops a request of the caller. `decline()` tells the others that the caller does not agree. Applications then neither sign nor send a cancelled request.
+
+<Warning>
+  An approval cannot be taken back. A member with a changed application can still send a request that has enough approvals. To stop it for certain, change the team.
+</Warning>
+
+## Change the team
+
+```tsx
+const changeId = await accounts.changeTeam(account.id, {
+  members: [walletAddress, veraAddress, olegAddress],
+  threshold: 2,
+  expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+});
+```
+
+1. Every member of the next team calls `confirm()`. This shows that nobody loses access.
+2. The present team calls `approve()`.
+3. Any present member calls `send()`.
+
+The address and the money stay. Those who leave no longer see new operations. They still see payments that come to the address, because the address does not change.
+
+## Merge
+
+One payment spends at most two parts of a balance. When `pay()` throws `merge_first`, join two parts and pay again.
+
+```tsx
+const mergeId = await accounts.merge(account.id, {
+  asset: usdcContract,
+  expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+});
+```
+
+A merge needs the same approvals as a payment.
+
+## Handle refusals
+
+```tsx
+import { SharedAccountError } from '@arcanetech/privacy-sdk-stellar';
+
+try {
+  await accounts.approve(account.id, requestId);
+} catch (error) {
+  if (error instanceof SharedAccountError && error.code === 'needs_attention') {
+    showWarnings(error.warnings);
+  } else {
+    throw error;
+  }
+}
+```
+
+After the member has read the warnings, call `approve()` with `{ warningsRead: true }`.
+
+| Code | What to do |
+| --- | --- |
+| `merge_first` | Merge, then pay |
+| `account_is_behind` | Ask another member to open the account, then `sync()` |
+| `payee_changed` | The recipient's private address is not the one in the request. Prepare a new request |
+| `fee_changed` | Prepare a new request |
+| `member_not_registered` | Ask the member to register a private address |
+
+## Keep a copy
+
+`exportCopy()` returns the secrets and the money of one account as text. With it the members can withdraw without any service.
+
+```tsx
+const copy = await accounts.exportCopy(account.id);
+```
+
+<Warning>
+  Whoever has the copy sees the account. Store it like a password, and export it again after each operation.
+</Warning>

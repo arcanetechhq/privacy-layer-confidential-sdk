@@ -24,6 +24,7 @@ export type StellarSharedAccountsConfig = {
   storage: SharedAccountStorage;
   /** Token contracts an account may hold. */
   assets: readonly string[];
+  findNotes?: SharedAccountsConfig['findNotes'];
   quoteFee?: SharedAccountsConfig['quoteFee'];
 };
 
@@ -66,6 +67,7 @@ export async function createStellarSharedAccounts(
       rpcServer: contractContext.rpcServer,
       networkPassphrase: network.networkPassphrase,
     }),
+    ...(config.findNotes ? { findNotes: config.findNotes } : {}),
     ...(config.quoteFee ? { quoteFee: config.quoteFee } : {}),
   });
 }

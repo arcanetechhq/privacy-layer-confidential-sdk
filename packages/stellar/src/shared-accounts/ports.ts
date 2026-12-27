@@ -50,6 +50,14 @@ export interface SharedAccountRelay {
   registerAddress(signedAuthorizationXdr: string): Promise<void>;
 }
 
+/** A payment as a private-data service keeps it. Numbers are hex. */
+export type KeptNote = {
+  encryptedData: string;
+  ephemeralX: string;
+  ephemeralY: string;
+  commitment?: string | undefined;
+};
+
 export type SharedAccountFee = { amount: bigint; collector: string };
 
 /** Keeps text between visits. The SDK encrypts everything before it gets here. */
@@ -78,6 +86,11 @@ export type SharedAccountsConfig = {
   auditPublicKey: readonly [string, string];
   /** Signs the registration of a new address. See `createRegistrationSigner`. */
   signRegistration: SignRegistration;
+  /** Payments kept by a private-data service. Public nodes forget a payment after some days: without this, somebody has to open the account before that. */
+  findNotes?: (input: {
+    privateAddress: string;
+    asset: string;
+  }) => Promise<readonly KeptNote[]>;
   /** Omit when the pool charges nothing. */
   quoteFee?: (input: {
     asset: string;
