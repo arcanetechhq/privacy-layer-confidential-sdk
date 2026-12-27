@@ -1,5 +1,4 @@
 import { Buffer } from 'buffer';
-import { buildPoseidon } from 'circomlibjs';
 import {
   encryptNoteAuditSlot,
   randomFrDecimal253,
@@ -8,8 +7,8 @@ import {
   type EcdhSharedKeyFn,
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { frDecimalToPaddedBytes32 } from '../encoding/fr-decimal-to-bytes.js';
+import { commitmentLink0 } from './commitment-link.js';
 
-const DOM_COMMITMENT_V5 = 1_346_582_069n;
 const CHUNK_LIMBS = 13;
 const UTF8_CHUNK_BYTES = 31;
 const EVIDENCE_SLOT = 64;
@@ -30,13 +29,6 @@ type DepositSpendBindingInput = {
   ecdhShared: EcdhSharedKeyFn;
 };
 
-let poseidonPromise: Promise<Awaited<ReturnType<typeof buildPoseidon>>> | undefined;
-
-function poseidon(): Promise<Awaited<ReturnType<typeof buildPoseidon>>> {
-  poseidonPromise ??= buildPoseidon();
-  return poseidonPromise;
-}
-
 function packUtf8(text: string): bigint[] {
   const bytes = Buffer.from(text, 'utf8');
   const limbs = [BigInt(bytes.length)];
@@ -47,21 +39,13 @@ function packUtf8(text: string): bigint[] {
   return limbs;
 }
 
-function ownerMode(slot: RealNote): bigint {
-  return slot.escrowNonce === undefined || slot.escrowNonce === '0' ? 0n : 1n;
-}
-
 async function link0(slot: RealNote): Promise<bigint> {
-  const secret = BigInt(
-    await secretFromDepositEphemeralScalarDecimal(slot.ephemeralKeyScalar),
-  );
-  const hasher = await poseidon();
-  const hash = hasher([
-    hasher.F.e(DOM_COMMITMENT_V5 * 2n + ownerMode(slot)),
-    hasher.F.e(BigInt(slot.value)),
-    hasher.F.e(secret),
-  ]);
-  return BigInt(hasher.F.toString(hash));
+  return commitmentLink0({
+    value: slot.value,
+    secret: await secretFromDepositEphemeralScalarDecimal(slot.ephemeralKeyScalar),
+    ownerPub: slot.recipientPublicKeys,
+    ...(slot.escrowNonce === undefined ? {} : { escrowNonce: slot.escrowNonce }),
+  });
 }
 
 export async function outputEvidenceNotes(

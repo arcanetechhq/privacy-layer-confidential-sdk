@@ -59,6 +59,15 @@ async function poseidon3(left: bigint, middle: bigint, right: bigint): Promise<b
   );
 }
 
+/** The precommitment of a note of the owner key `[1, 2]`, as the circuit computes it. */
+async function precommitment(secret: bigint): Promise<bigint> {
+  const poseidon = await poseidonHasher();
+  const owner = BigInt(
+    poseidon.F.toString(poseidon([poseidon.F.e(1n), poseidon.F.e(2n)])),
+  );
+  return poseidon3(secret, 0n, owner);
+}
+
 async function independentEvidence(input: {
   outputs: Array<{ index: number; link0: bigint; nkCommit: bigint }>;
   inputs: Array<{
@@ -174,7 +183,7 @@ describe('transfer and withdrawal spend evidence', () => {
     const link0 = await poseidon3(
       DOM_COMMITMENT_V5 * 2n,
       LINK_VALUE,
-      BigInt(NOTE_SECRET),
+      await precommitment(BigInt(NOTE_SECRET)),
     );
     const path = siblings(2n);
     const sealed = await spendEvidenceForWithdraw({
@@ -192,6 +201,7 @@ describe('transfer and withdrawal spend evidence', () => {
           secret: NOTE_SECRET,
           nullifier: CREATOR_NULLIFIER.toString(),
           privKeyScalar: SPEND_SCALAR,
+          ownerPub: ['1', '2'],
           escrowNonce: '0',
           stateSiblings: path.map((limb) => limb.toString()),
         },
@@ -222,7 +232,7 @@ describe('transfer and withdrawal spend evidence', () => {
     const link0 = await poseidon3(
       DOM_COMMITMENT_V5 * 2n,
       LINK_VALUE,
-      BigInt(NOTE_SECRET),
+      await precommitment(BigInt(NOTE_SECRET)),
     );
     const path = siblings(9n);
     const sealed = await spendEvidenceForWithdraw({
@@ -244,6 +254,7 @@ describe('transfer and withdrawal spend evidence', () => {
           secret: NOTE_SECRET,
           nullifier: CREATOR_NULLIFIER.toString(),
           privKeyScalar: SPEND_SCALAR,
+          ownerPub: ['1', '2'],
           escrowNonce: '0',
           stateSiblings: path.map((limb) => limb.toString()),
         },
@@ -254,7 +265,7 @@ describe('transfer and withdrawal spend evidence', () => {
     const outputLink0 = await poseidon3(
       DOM_COMMITMENT_V5 * 2n,
       LINK_VALUE,
-      outputSecret,
+      await precommitment(outputSecret),
     );
     expect(sealed.spendBindingEvidenceHex).toBe(
       await independentEvidence({

@@ -3,12 +3,16 @@ import { buildPoseidon } from 'circomlibjs';
 import {
   encryptNoteAuditSlot,
   secretFromDepositEphemeralScalarDecimal,
+  sharedAccount,
   type DepositSlot,
   type EcdhSharedKeyFn,
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { frDecimalToPaddedBytes32 } from '../src/transact/encoding/fr-decimal-to-bytes.js';
-import { evidenceForPreparedDeposit } from '../src/transact/pool/deposit-spend-binding.js';
+import {
+  evidenceForPreparedDeposit,
+  outputEvidenceNotes,
+} from '../src/transact/pool/deposit-spend-binding.js';
 import { requestKytPassageForPoolInteraction } from '../src/transact/kyt/passage/inspect.js';
 import type { StellarTransactEnvironment } from '../src/transact/environment/types.js';
 
@@ -16,8 +20,6 @@ const DOM_COMMITMENT_V5 = 1_346_582_069n;
 const CHUNK_LIMBS = 13;
 const UTF8_CHUNK_BYTES = 31;
 const EVIDENCE_SLOT = 64;
-const RECIPIENT_LINK0 =
-  9_472_983_354_991_656_834_213_666_867_748_322_512_952_787_607_925_727_744_214_613_061_038_217_066_004n;
 const NETWORK = 'stellar-testnet';
 const POOL = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
 const AUDIT_KEY = ['3', '5'] as const;
@@ -56,6 +58,15 @@ async function poseidon3(left: bigint, middle: bigint, right: bigint): Promise<b
       poseidon([poseidon.F.e(left), poseidon.F.e(middle), poseidon.F.e(right)]),
     ),
   );
+}
+
+/** The precommitment of a note of the owner key `[1, 2]`, as the circuit computes it. */
+async function precommitment(secret: bigint): Promise<bigint> {
+  const poseidon = await poseidonHasher();
+  const owner = BigInt(
+    poseidon.F.toString(poseidon([poseidon.F.e(1n), poseidon.F.e(2n)])),
+  );
+  return poseidon3(secret, 0n, owner);
 }
 
 async function independentEvidence(
@@ -150,16 +161,50 @@ async function seal(slots: DepositSlot[], outputCount: number, root = '1') {
 }
 
 describe('deposit spend-binding evidence', () => {
-  it('matches the independent V5 link0 for secret 3', async () => {
-    await expect(poseidon3(DOM_COMMITMENT_V5 * 2n, 10n, 3n)).resolves.toBe(
-      RECIPIENT_LINK0,
-    );
-  });
+  it('rebuilds the leaf the pool stores, for an ordinary note and for an escrow', async () => {
+    await sharedAccount.loadSharedAccounts();
+    const ephemeral = 8n;
+    const secret = BigInt(await secretFromDepositEphemeralScalarDecimal('8'));
+    for (const escrow of [undefined, { nonce: 42n, to: [5n, 6n] as const }]) {
+      const owner = escrow
+        ? sharedAccount.escrowOwner(escrow)
+        : { pub: sharedAccount.publicKey(9n), nkCommit: 17n };
+      const stored = sharedAccount.noteLeaf({
+        value: 10n,
+        secret,
+        nullifier: 5n,
+        ...owner,
+        asset: [7n, 8n],
+        app: 101n,
+        ...(escrow ? { escrow } : {}),
+      });
+      const [evidence] = await outputEvidenceNotes([
+        {
+          ...note('10', owner.nkCommit.toString()),
+          ephemeralKeyScalar: ephemeral.toString(),
+          recipientPublicKeys: [owner.pub[0].toString(), owner.pub[1].toString()],
+          ...(escrow ? { escrowNonce: escrow.nonce.toString() } : {}),
+        },
+      ]);
+      const link1 = await poseidon3(evidence!.link0, 5n, owner.pub[0]);
+      const link2 = await poseidon3(link1, owner.pub[1], evidence!.nkCommit);
+      const link3 = await poseidon3(link2, 7n, 8n);
+      expect(await poseidon3(link3, 101n, 0n)).toBe(stored);
+    }
+  }, 20_000);
 
   it('seals the fee note and omits padding', async () => {
     const secret = BigInt(await secretFromDepositEphemeralScalarDecimal(NOTE_SCALAR));
-    const recipientLink0 = await poseidon3(DOM_COMMITMENT_V5 * 2n, 10n, secret);
-    const feeLink0 = await poseidon3(DOM_COMMITMENT_V5 * 2n, 2n, secret);
+    const recipientLink0 = await poseidon3(
+      DOM_COMMITMENT_V5 * 2n,
+      10n,
+      await precommitment(secret),
+    );
+    const feeLink0 = await poseidon3(
+      DOM_COMMITMENT_V5 * 2n,
+      2n,
+      await precommitment(secret),
+    );
     const expected = await independentEvidence(
       [
         { index: 0, link0: recipientLink0, nkCommit: 17n },
@@ -182,7 +227,11 @@ describe('deposit spend-binding evidence', () => {
 
   it('seals a later output slot and changes when the root changes', async () => {
     const secret = BigInt(await secretFromDepositEphemeralScalarDecimal(NOTE_SCALAR));
-    const link0 = await poseidon3(DOM_COMMITMENT_V5 * 2n, 25n, secret);
+    const link0 = await poseidon3(
+      DOM_COMMITMENT_V5 * 2n,
+      25n,
+      await precommitment(secret),
+    );
     const slots: DepositSlot[] = [
       'dummy',
       'dummy',

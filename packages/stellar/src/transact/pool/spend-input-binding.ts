@@ -1,17 +1,16 @@
-import { buildPoseidon } from 'circomlibjs';
 import {
   randomFrDecimal253,
   type DepositSlot,
   type EcdhSharedKeyFn,
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { frDecimalToPaddedBytes32 } from '../encoding/fr-decimal-to-bytes.js';
+import { commitmentLink0 } from './commitment-link.js';
 import {
   evidenceHeaderLimbs,
   outputEvidenceNotes,
   sealLimbs,
 } from './deposit-spend-binding.js';
 
-const DOM_COMMITMENT_V5 = 1_346_582_069n;
 const PATH_DEPTH = 31;
 
 type SpendInputOpening = {
@@ -27,6 +26,7 @@ export type SpendWithdrawNote = {
   secret: string;
   nullifier: string;
   privKeyScalar: string;
+  ownerPub: readonly [string, string];
   escrowNonce: string;
   stateSiblings: readonly string[];
 };
@@ -56,13 +56,6 @@ export type SpendEvidenceInput = {
   fixedEphemeral?: FixedEphemeral;
 };
 
-let poseidonPromise: Promise<Awaited<ReturnType<typeof buildPoseidon>>> | undefined;
-
-function poseidon(): Promise<Awaited<ReturnType<typeof buildPoseidon>>> {
-  poseidonPromise ??= buildPoseidon();
-  return poseidonPromise;
-}
-
 function evidenceReady(input: SpendEvidenceInput): input is SpendEvidenceInput & {
   auditPublicKey: readonly [string, string];
   network: string;
@@ -74,20 +67,6 @@ function evidenceReady(input: SpendEvidenceInput): input is SpendEvidenceInput &
     input.network.trim() !== '' &&
     input.poolAddress !== undefined &&
     input.poolAddress.trim() !== ''
-  );
-}
-
-async function link0FromSpend(note: SpendWithdrawNote): Promise<bigint> {
-  const mode = note.escrowNonce === '0' ? 0n : 1n;
-  const hasher = await poseidon();
-  return BigInt(
-    hasher.F.toString(
-      hasher([
-        hasher.F.e(DOM_COMMITMENT_V5 * 2n + mode),
-        hasher.F.e(BigInt(note.value)),
-        hasher.F.e(BigInt(note.secret)),
-      ]),
-    ),
   );
 }
 
@@ -168,7 +147,7 @@ async function openingsFromWithdraws(
     if (note.stateSiblings.length !== PATH_DEPTH) return undefined;
     inputs.push({
       index,
-      link0: await link0FromSpend(note),
+      link0: await commitmentLink0(note),
       nkCommit: BigInt(
         sdk.nullifierKeyCommitmentFromSpendScalarDecimal(note.privKeyScalar),
       ),
