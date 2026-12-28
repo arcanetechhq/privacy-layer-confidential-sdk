@@ -1,6 +1,6 @@
 import { buildPoseidon } from 'circomlibjs';
 
-const DOM_COMMITMENT_V5 = 1_346_582_069n;
+const DOM_COMMITMENT_V6 = 1_346_582_070n;
 
 let poseidonPromise: Promise<Awaited<ReturnType<typeof buildPoseidon>>> | undefined;
 
@@ -24,5 +24,5 @@ export async function commitmentLink0(note: {
   const mode = isEscrow ? 1n : 0n;
   const owner = await hash(note.ownerPub.map(BigInt));
   const precommitment = await hash([BigInt(note.secret), mode, owner]);
-  return hash([DOM_COMMITMENT_V5 * 2n + mode, BigInt(note.value), precommitment]);
+  return hash([DOM_COMMITMENT_V6 * 2n + mode, BigInt(note.value), precommitment]);
 }

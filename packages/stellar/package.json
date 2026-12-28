@@ -29,6 +29,12 @@
       "import": "./dist/transact/index.js",
       "default": "./dist/transact/index.js"
     },
+    "./exit": {
+      "types": "./dist/exit/index.d.ts",
+      "import": "./dist/exit/index.js",
+      "default": "./dist/exit/index.js"
+    },
+    "./exit/page.html": "./dist/exit/shared-account-exit.html",
     "./state": {
       "types": "./dist/state/index.d.ts",
       "import": "./dist/state/index.js",
@@ -44,8 +50,8 @@
     "bindings:generate": "soroban contract bindings typescript --rpc-url https://soroban-testnet.stellar.org --network-passphrase \"Test SDF Network ; September 2015\" --contract-id CD56SAQXVPM3MWTTNVDBDVUEQC6DPRIIYHP67C3ICH6JGMLJSWWUFUON --output-dir ./generated/contract --overwrite && soroban contract bindings typescript --rpc-url https://soroban-testnet.stellar.org --network-passphrase \"Test SDF Network ; September 2015\" --contract-id CCO5QRTS5HFVPR356FFC4NI62IMBQNDGMOAXR4K5UVTV3YMRWDZGKXGC --output-dir ./generated/registry --overwrite",
     "bindings:build": "npm run build --prefix generated/contract && npm run build --prefix generated/registry",
     "prebuild": "npm run bindings:build",
-    "build": "tsup",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+    "build": "tsup && tsup src/exit/page/main.ts --config tsup.page.config.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p src/exit/page"
   },
   "dependencies": {
     "@arcanetech/privacy-sdk-core": "0.5.0",
@@ -60,7 +66,8 @@
   "devDependencies": {
     "@arcanetech/privacy-sdk-state-memory": "0.2.5",
     "@arcanetech/privacy-sdk-state-redux": "0.2.5",
-    "@reduxjs/toolkit": "^2.6.1"
+    "@reduxjs/toolkit": "^2.6.1",
+    "@stellar/varial-sdk": "7.0.0"
   },
   "sideEffects": false,
   "repository": {

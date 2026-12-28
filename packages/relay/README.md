@@ -44,6 +44,10 @@ Relaying is off until `relayConfig.origin` is set. An unset origin Direct-submit
 
 Substitute `relayApi` (or the optional `fetch` on `createRelayApi`) in tests. Direct submission stays a caller-supplied port because it closes over a prepared operation that cannot be serialized.
 
+## Shared accounts
+
+`createSharedAccountRelay({ origin })` submits operations of accounts that several people hold, and registers their addresses. Pass it as `relay` to `createStellarSharedAccounts()`. Both calls resolve when the network has accepted the operation and throw `RelayApiError` when it was refused.
+
 ## Public API boundaries
 
 - Bind ports in the application; keep chain-specific finalize, delivery, and persist adapters there.

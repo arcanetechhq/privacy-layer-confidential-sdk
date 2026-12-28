@@ -1,0 +1,351 @@
+---
+title: Share an account
+description: Hold private money together and approve every payment with M of N members
+---
+
+A shared account belongs to several people. Every payment, withdrawal, and team change needs the approval of `threshold` members. The account has an ordinary Stellar address that anybody can pay to privately.
+
+## What others see
+
+| Operation                | Public                                               | Private                                          |
+| ------------------------ | ---------------------------------------------------- | ------------------------------------------------ |
+| Payment to the account   | Nothing new: it looks like any other private payment | That the payee is a shared account               |
+| Payment from the account | That some shared account made an operation           | Which account, its members, payee, asset, amount |
+| Withdrawal               | Recipient, asset, amount                             | Which account, its members                       |
+| Team change              | That some shared account made an operation           | Which account, both teams                        |
+
+A relayer submits every operation, so no member shows up on the network. The members of an account see everything in it.
+
+## Create the service
+
+Create the [privacy client](/application-development/setup) first. It configures the parts that shared accounts reuse.
+
+```tsx
+import { createStellarSharedAccounts } from '@arcanetech/privacy-sdk-stellar';
+import { createSharedAccountRelay } from '@arcanetech/privacy-sdk-relay';
+
+const accounts = await createStellarSharedAccounts({
+  environment: transactEnvironment,
+  member: { address: walletAddress, secretHex: privateAddressScalarHex },
+  exchangeOrigin: 'https://exchange.example.com',
+  relay: createSharedAccountRelay({ origin: 'https://relay.example.com' }),
+  storage: {
+    read: async (key) => (await database.get(key)) ?? undefined,
+    write: (key, value) => database.set(key, value),
+  },
+  signMessage: async (message) => {
+    const { signedMessage } = await wallet.signMessage(message, {
+      address: walletAddress,
+    });
+    return signedMessage;
+  },
+  describeAsset: (asset) =>
+    asset === usdcContract ? { code: 'USDC', decimals: 7 } : undefined,
+  assets: [usdcContract],
+});
+```
+
+- `member.secretHex` is the scalar of the wallet's registered private address. Every member needs a registered private address.
+- `exchangeOrigin` is the service where members leave requests for each other. Messages are encrypted before they leave the device.
+- `storage` gets encrypted text only. Keep it between visits.
+- `signMessage` opens the wallet of the member before every approval, team confirmation, and cancellation. The text has the action, the full amount, asset, addresses, and the network. It returns a [SEP-53](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md) signature in base64. After a refusal nothing is signed or sent, and the call throws `wallet_declined`. When another address signs, it throws `wrong_wallet`.
+- `describeAsset` gives the wallet text the code and the decimals of a token. Without it the text has the amount in the smallest units.
+- `assets` lists the token contracts the application supports. Money in other tokens is not shown.
+
+<Note>
+  The wallet text helps people notice a mistake. The network checks the member's
+  private-address key and not this signature, so the wallet does not protect from a
+  replaced application page.
+</Note>
+
+<Warning>
+  Public nodes keep payments for a few days. Pass `findNotes` to read older payments
+  from your private-data service. Without it, one member has to open the account within
+  those days after each incoming payment.
+</Warning>
+
+```tsx
+const accounts = await createStellarSharedAccounts({
+  ...config,
+  findNotes: ({ privateAddress, asset }) => outputNotes.find({ privateAddress, asset }),
+});
+```
+
+## Create an account
+
+```tsx
+const account = await accounts.create({
+  name: 'Treasury',
+  members: [walletAddress, borisAddress, veraAddress],
+  threshold: 2,
+  names: { [borisAddress]: 'Boris', [veraAddress]: 'Vera' },
+});
+console.log(account.address);
+```
+
+The other members find the account at their next `sync()`. It has the status `new` until they add or hide it.
+
+```tsx
+const [invited] = (await accounts.sync()).filter(({ status }) => status === 'new');
+if (invited) {
+  await accounts.setStatus(invited.id, 'added');
+}
+```
+
+`rename()` changes the name for the whole team. `setOwnName()` changes it only for the caller.
+
+If `create()` fails half-way, call `sync()` again. The creation continues from where it stopped.
+
+## Pay
+
+The author approves the payment by preparing it.
+
+```tsx
+const requestId = await accounts.pay(account.id, {
+  kind: 'payment',
+  recipient: supplierAddress,
+  asset: usdcContract,
+  amount: 370_0000000n,
+  expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+});
+```
+
+Use `kind: 'withdrawal'` to pay to a public balance.
+
+Another member reads the request, checks it, and approves it. Show `summary`: the SDK computes it from what is signed. Show `recipient` too: `approve()` and `send()` throw `payee_changed` when the signed payment goes to any other address.
+
+```tsx
+const [current] = await accounts.sync();
+const request = current?.requests.find(({ id }) => id === requestId);
+if (request?.canApprove) {
+  await accounts.approve(account.id, requestId);
+}
+```
+
+Any member sends it when `canSend` is true.
+
+```tsx
+const { txHash } = await accounts.send(account.id, requestId);
+```
+
+`summary.waitsForClaim` is true when the recipient has no private address yet. The money waits until the recipient registers and claims it.
+
+## Cancel and decline
+
+`cancel()` stops a request of the caller. `decline()` tells the others that the caller does not agree. When too few members are left to approve, the request gets the status `declined` and keeps it after a change of the team. Applications neither sign nor send a cancelled or declined request.
+
+<Warning>
+  An approval cannot be taken back. A member with a changed application can still send a
+  request that has enough approvals. To stop it for certain, change the team.
+</Warning>
+
+## Change the team
+
+```tsx
+const changeId = await accounts.changeTeam(account.id, {
+  members: [walletAddress, veraAddress, olegAddress],
+  threshold: 2,
+  expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+});
+```
+
+1. Every member of the next team calls `confirm()`. This shows that nobody loses access.
+2. The present team calls `approve()`.
+3. Any present member calls `send()`.
+
+The address and the money stay. Those who leave no longer see new operations. They still see payments that come to the address, because the address does not change. They also keep the key of the ordinary Stellar address of the account: it cannot spend the private balance, but it can take money that somebody sends there with an ordinary Stellar payment. People who were invited and never joined know this key too, and after a withdrawal without Arcane everybody does. Tell people to fund the account only with private payments. If this matters to a team, it opens a new account and moves the balance to it.
+
+## Pass a request without the exchange
+
+When the exchange is down or full, the members can hand requests, approvals, confirmations, and invitations to each other. The work of the team does not stop.
+
+`isUnsent` of a request is true when the exchange has not taken something the caller said about it. `accounts.isExchangeReachable` is false when the exchange did not answer the last time.
+
+```tsx
+const text = await accounts.exportRequest(account.id, requestId);
+```
+
+The text has the request and all answers the caller knows. It has the invitations too when the request brings new members. Put it into a file, or into the fragment of a link:
+
+```tsx
+const link = `${window.location.origin}/shared/open#${text}`;
+```
+
+The other member opens it, checks the request as usual, and approves it:
+
+```tsx
+const { accountId, requestId } = await accounts.openFile(text);
+```
+
+- Only members of the account can read the text. For anybody else `openFile()` throws `not_for_you`.
+- Opening approves nothing. The SDK checks the messages in the same way as messages from the exchange.
+- Each member passes their approval on the same way: call `exportRequest()` again after `approve()`.
+- `exportInvitation()` makes the text that lets the members find a new account. `unsentInvitations` tells when it is needed.
+- The SDK sends the rest to the exchange itself at a later `sync()`.
+
+<Warning>
+  Put the text after `#` and never into the path or the query: browsers do not send the
+  fragment to a server. Remove it from the address bar as soon as the page has read it.
+  Use a file when the text is longer than about 4,000 characters.
+</Warning>
+
+## Merge
+
+One payment spends at most two parts of a balance. `balances[].spendableAtOnce` is the most one request can spend, fee included. For more, join two parts first. `send()` throws `merge_first` when a payment needs more than two parts.
+
+```tsx
+const mergeId = await accounts.merge(account.id, {
+  asset: usdcContract,
+  expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+});
+```
+
+A merge needs the same approvals as a payment.
+
+## Show the history
+
+Requests with the status `done` keep who prepared and who approved them. `deposits` lists the payments to the account.
+
+```tsx
+const [current] = await accounts.sync();
+for (const { asset, amount, receipt } of current?.deposits ?? []) {
+  console.log(asset, amount, receipt?.time, receipt?.txHash);
+}
+```
+
+`receipt` holds the date and the transaction hash. It is missing when no member opened the account while the network remembered the operation. The members' applications tell it to each other, so do not use it as a proof.
+
+## Handle refusals
+
+```tsx
+import { SharedAccountError } from '@arcanetech/privacy-sdk-stellar';
+
+try {
+  await accounts.approve(account.id, requestId);
+} catch (error) {
+  if (error instanceof SharedAccountError && error.code === 'needs_attention') {
+    showWarnings(error.warnings);
+  } else {
+    throw error;
+  }
+}
+```
+
+After the member has read the warnings, call `approve()` with `{ warningsRead: true }`.
+
+| Code                    | What to do                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `merge_first`           | Merge, then pay                                                                      |
+| `account_is_behind`     | Ask another member to open the account, then `sync()`                                |
+| `account_closed`        | Withdraw the rest without the services, then create a new account                    |
+| `payee_changed`         | The recipient's private address is not the one in the request. Prepare a new request |
+| `fee_changed`           | Prepare a new request                                                                |
+| `bad_file`              | The text is damaged or not from a shared account. Ask for it again                   |
+| `not_for_you`           | Open it with the wallet of a member                                                  |
+| `member_not_registered` | Ask the member to register a private address                                         |
+
+## Keep a copy
+
+`exportCopy()` returns an encrypted file with the secrets and the money of one account. The member chooses the password, at least 12 characters. With it the members can withdraw without any service.
+
+```tsx
+const copy = await accounts.exportCopy(account.id, password);
+```
+
+<Warning>
+  Whoever has the copy and its password sees the account. Nobody can restore a lost
+  password. Keep the password apart from the file.
+</Warning>
+
+An older copy keeps working while public nodes remember what happened after it, usually about a week. The page below finds the later operations and payments itself. Export the copy again from time to time, and always after a team change. `oldCopy` tells when to remind the member:
+
+| `oldCopy`     | What it means                                                                         |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `useless`     | The team was changed. The copy opens nothing any more                                 |
+| `behind`      | The account was used. The copy works only while public nodes remember the operations  |
+| `lacks_money` | Payments came later. The copy works, and nodes add these payments while they remember |
+
+## Withdraw without any service
+
+The SDK ships a page that withdraws the money when your application is down. It is one HTML file. It needs the copy of the account, the members' wallets, and any public Stellar RPC node.
+
+Put the file where members can download it together with the copy:
+
+```ts
+import exitPage from '@arcanetech/privacy-sdk-stellar/exit/page.html?url';
+```
+
+1. One member enters the password, opens the copy, enters the destination, chooses who signs, signs, and saves the file.
+2. The other signers open that file, check the amount and the destination, sign, and send it back.
+3. Any member adds the signed files and sends the withdrawal. The wallet that sends pays the network fee.
+
+The page signs with the Varial (formerly Freighter) browser extension. Extensions do not work with a page opened as a file, so serve it locally:
+
+```bash
+python3 -m http.server 8080
+```
+
+<Warning>
+  This withdrawal is public and final. The members, the threshold, the amounts, and the
+  key of the account stay on the network forever. Withdraw everything, then open a new
+  account.
+</Warning>
+
+## Close the account after such a withdrawal
+
+The first withdrawal without the services closes the account. `isClosed` becomes true for every member, and open requests get the status `closed`. `pay()`, `merge()`, `changeTeam()`, `confirm()`, `approve()`, and `send()` throw `account_closed`.
+
+```tsx
+const [current] = await accounts.sync();
+if (current?.isClosed) {
+  showClosed(current.balances);
+}
+```
+
+- Hide the address: nobody should pay to a closed account.
+- Show `balances` and remind the members to withdraw the rest. Money that still arrives appears there too.
+- Call `exportCopy()` for a new copy, and withdraw with the page again.
+
+The contract does not know that the account is closed. Only applications built with this SDK keep to it.
+
+## Build the withdrawal into your application
+
+To build the same steps into your application, or to use another wallet, call the functions of the page:
+
+```ts
+import {
+  ExitNetwork,
+  joinExits,
+  prepareExit,
+  readExitCopy,
+  readExitRequest,
+  refreshCopy,
+  signExit,
+} from '@arcanetech/privacy-sdk-stellar/exit';
+
+const saved = await readExitCopy(copyText, password);
+const network = new ExitNetwork(rpcUrl, saved.networkPassphrase);
+const { copy, mayLackMoney } = await refreshCopy(saved, network);
+const { parts } = await network.checkCopy(copy);
+const request = prepareExit({
+  copy,
+  parts,
+  to: destination,
+  signers: [walletAddress, veraAddress],
+  validUntilLedger: await network.ledgerIn(24),
+});
+const signed = await signExit(request, { address: walletAddress, signAuthEntry });
+
+const fromVera = readExitRequest(veraText);
+await network.submit(joinExits([signed, fromVera]), {
+  address: walletAddress,
+  signTransaction,
+});
+```
+
+- `refreshCopy()` brings an older copy up to date. It throws `team_changed` when the copy belongs to a former team, and `copy_too_old` when the node no longer remembers enough. Say it when `mayLackMoney` is true: another node may know the rest.
+- Show `readExitDetails(request)` before each signature. It reads the amount and the destination from what is signed.
+- Show the warnings of `network.checkDestination()`. Money sent to a wrong address is lost.
+- Pass requests only between members. A request contains the secrets of the account.
+- Every signer and the account must be registered, past the waiting period, and not blocked.
+- If `submit()` fails half-way, call it again with the same request. It skips the parts that have left.

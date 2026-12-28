@@ -47,6 +47,16 @@ export default defineConfig([
     platform: 'browser',
   },
   {
+    entry: ['src/exit/index.ts'],
+    outDir: 'dist/exit',
+    format: ['esm'],
+    dts: true,
+    sourcemap: true,
+    target: 'es2022',
+    platform: 'browser',
+    external: ['@stellar/stellar-sdk', 'buffer'],
+  },
+  {
     entry: ['src/transact/index.ts'],
     outDir: 'dist/transact',
     format: ['esm'],

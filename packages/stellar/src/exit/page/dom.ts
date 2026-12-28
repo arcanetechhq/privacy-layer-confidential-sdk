@@ -1,0 +1,94 @@
+type Child = Node | string;
+
+/** Text always goes in as text, so a name from a file cannot become a part of the page. */
+export function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  options: Partial<HTMLElementTagNameMap[K]> = {},
+  ...children: Child[]
+): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), options);
+  node.append(...children);
+  return node;
+}
+
+export const field = (label: string, control: HTMLElement): HTMLElement =>
+  element('label', { className: 'field' }, element('span', {}, label), control);
+
+export const facts = (rows: readonly (readonly [string, Child])[]): HTMLElement =>
+  element(
+    'dl',
+    {},
+    ...rows.flatMap(([name, value]) => [
+      element('dt', {}, name),
+      element('dd', {}, value),
+    ]),
+  );
+
+export const list = (items: readonly Child[], className = ''): HTMLElement =>
+  element('ul', { className }, ...items.map((item) => element('li', {}, item)));
+
+export function show(...content: Child[]): void {
+  document.querySelector('main')?.replaceChildren(...content);
+}
+
+export function tell(text: string, kind: 'error' | 'done' | 'busy' | '' = ''): void {
+  const status = document.querySelector<HTMLElement>('#status');
+  if (status) {
+    status.textContent = text;
+    status.className = kind;
+  }
+}
+
+/** Nodes of the network answer with plain objects, not with errors. */
+function tellFailure(error: unknown): void {
+  const hasMessage = typeof error === 'object' && error !== null && 'message' in error;
+  tell(String(hasMessage ? error.message : error), 'error');
+}
+
+/** A button that shows its failure and cannot be pressed twice. */
+export function action(
+  label: string,
+  run: () => Promise<void> | void,
+  className = '',
+): HTMLButtonElement {
+  const button = element('button', { type: 'button', className }, label);
+  button.addEventListener('click', () => {
+    button.disabled = true;
+    tell('Working…', 'busy');
+    Promise.resolve()
+      .then(run)
+      .catch(tellFailure)
+      .finally(() => {
+        button.disabled = false;
+      });
+  });
+  return button;
+}
+
+/** A field for one file or for several. */
+export function files(
+  read: (texts: string[]) => Promise<void> | void,
+  isMultiple = false,
+): HTMLInputElement {
+  const input = element('input', {
+    type: 'file',
+    accept: '.json,application/json',
+    multiple: isMultiple,
+  });
+  input.addEventListener('change', () => {
+    tell('');
+    Promise.all([...(input.files ?? [])].map((file) => file.text()))
+      .then(read)
+      .catch(tellFailure)
+      .finally(() => {
+        input.value = '';
+      });
+  });
+  return input;
+}
+
+export function save(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  element('a', { href: url, download: name }).click();
+  URL.revokeObjectURL(url);
+}

@@ -71,4 +71,29 @@ export type {
   StellarAvailablePrivateRecordsFilter,
   StellarPublicBalanceInput,
 } from './state/index.js';
+export { createStellarSharedAccounts } from './shared-accounts/stellar/connect.js';
+export type { StellarSharedAccountsConfig } from './shared-accounts/stellar/connect.js';
+export { SharedAccountError } from './shared-accounts/errors.js';
+export { SharedAccountExchangeError } from './shared-accounts/exchange.js';
+export type { SharedAccountsService } from './shared-accounts/service.js';
+export type { NewAccountIntent } from './shared-accounts/creation.js';
+export type { OpenedFile as SharedAccountOpenedFile } from './shared-accounts/unpacking.js';
+export type { OldCopy as SharedAccountOldCopy } from './shared-accounts/copy-mark.js';
+export type { PaymentIntent, RequestSummary } from './shared-accounts/requests.js';
+export type { Receipt as SharedAccountReceipt } from './shared-accounts/receipts.js';
+export type { TeamChangeIntent } from './shared-accounts/team-change.js';
+export type {
+  SharedAccountFee,
+  SharedAccountRelay,
+  SharedAccountStorage,
+  SharedAccountSubmission,
+} from './shared-accounts/ports.js';
+export type {
+  SharedAccountBalance,
+  SharedAccountDeposit,
+  SharedAccountMember,
+  SharedAccountRequest,
+  SharedAccountTeam,
+  SharedAccountView,
+} from './shared-accounts/views.js';
 export * from './transact/index.js';

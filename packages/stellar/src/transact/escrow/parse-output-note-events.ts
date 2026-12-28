@@ -122,6 +122,20 @@ function outputNoteFromPayload(
   };
 }
 
+/** Topics and data of one `audit / output_note` event. */
+export function outputNoteFromEvent(
+  topics: xdr.ScVal[],
+  data: xdr.ScVal,
+): EscrowOutputNoteCiphertextEvent | undefined {
+  const [scope, name] = topics;
+  if (!scope || !name || topics.length < OUTPUT_NOTE_TOPIC_COUNT) {
+    return undefined;
+  }
+  return extractSymbol(scope) === 'audit' && extractSymbol(name) === 'output_note'
+    ? outputNoteFromPayload(topics, payloadMap(data))
+    : undefined;
+}
+
 export function parseEscrowOutputNoteEvent(
   event: xdr.ContractEvent,
   poolAddress: string,
@@ -130,15 +144,7 @@ export function parseEscrowOutputNoteEvent(
     return undefined;
   }
   const v0 = outputNoteEventBody(event);
-  const topics = v0?.topics;
-  if (!v0 || !Array.isArray(topics) || topics.length < OUTPUT_NOTE_TOPIC_COUNT) {
-    return undefined;
-  }
-  if (
-    extractSymbol(topics[0]!) !== 'audit' ||
-    extractSymbol(topics[1]!) !== 'output_note'
-  ) {
-    return undefined;
-  }
-  return outputNoteFromPayload(topics, payloadMap(v0.data));
+  return v0 && Array.isArray(v0.topics)
+    ? outputNoteFromEvent(v0.topics, v0.data)
+    : undefined;
 }
