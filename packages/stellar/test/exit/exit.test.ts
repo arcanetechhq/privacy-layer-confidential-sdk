@@ -12,6 +12,7 @@ import {
   type ExitRequest,
 } from '../../src/exit/index.js';
 import { EURC, Network, POOL, REGISTRY, USDC } from '../shared-accounts/network.js';
+import { sealCopy } from '../../src/exit/sealed-copy.js';
 import { Person } from '../shared-accounts/person.js';
 
 const bytes = (byte: number) => byte.toString(16).padStart(2, '0').repeat(32);
@@ -28,6 +29,8 @@ const signer = (person: Person) => ({
 const travel = (request: ExitRequest) => readExitRequest(JSON.stringify(request));
 
 let people: Person[];
+const PASSWORD = 'four plain words';
+let sealed: string;
 let copy: ExitCopy;
 let request: ExitRequest;
 
@@ -49,7 +52,8 @@ beforeAll(async () => {
   const created = await app.create({ name: 'Board', members, threshold: 2 });
   network.pay(created.address, 100n);
   network.pay(created.address, 7n, { asset: EURC });
-  copy = readExitCopy(await app.exportCopy(created.id));
+  sealed = await app.exportCopy(created.id, PASSWORD);
+  copy = await readExitCopy(sealed, PASSWORD);
   request = prepare();
 }, 60_000);
 
@@ -68,7 +72,26 @@ describe('copy of a shared account', () => {
     ]);
   });
 
-  it('is refused when something in it is damaged', () => {
+  it('shows nothing without the password', async () => {
+    for (const visible of [copy.address, copy.members[0]!, copy.recordNullifier]) {
+      expect(sealed).not.toContain(visible);
+    }
+    await expect(readExitCopy(sealed, `${PASSWORD}!`)).rejects.toMatchObject({
+      code: 'wrong_password',
+    });
+    expect(await sealCopy('same', PASSWORD)).not.toBe(await sealCopy('same', PASSWORD));
+  });
+
+  it('is not made with a short password and not read unsealed', async () => {
+    await expect(sealCopy('{}', 'elevenchars')).rejects.toMatchObject({
+      code: 'weak_password',
+    });
+    await expect(readExitCopy(JSON.stringify(copy), PASSWORD)).rejects.toMatchObject({
+      code: 'bad_copy',
+    });
+  });
+
+  it('is refused when something in it is damaged', async () => {
     const text = JSON.stringify(copy);
     for (const broken of [
       '',
@@ -80,7 +103,8 @@ describe('copy of a shared account', () => {
       text.replace(copy.recordNullifier, 'zz'),
       text.replace(copy.members[0]!, 'GABC'),
     ]) {
-      expect(() => readExitCopy(broken)).toThrow('not a copy');
+      const damaged = await sealCopy(broken, PASSWORD);
+      await expect(readExitCopy(damaged, PASSWORD)).rejects.toThrow('not a copy');
     }
   });
 });

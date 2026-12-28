@@ -1,5 +1,6 @@
 import { StrKey } from '@stellar/stellar-sdk';
 import { ExitError } from './exit-error.js';
+import { unsealCopy } from './sealed-copy.js';
 
 export const EXIT_COPY_VERSION = 1;
 
@@ -33,7 +34,7 @@ export type ExitPart = {
   opening: ExitOpening;
 };
 
-/** What `exportCopy()` writes. Whoever has it sees the account, but cannot move the money without the wallets. */
+/** What `exportCopy()` seals. Whoever has it sees the account, but cannot move the money without the wallets. */
 export type ExitCopy = {
   version: typeof EXIT_COPY_VERSION;
   networkPassphrase: string;
@@ -73,9 +74,11 @@ const isCopy = (copy: ExitCopy): boolean =>
   HEX_NUMBER.test(copy.recordNullifier) &&
   copy.parts.every((part) => isPart(part));
 
-export function readExitCopy(text: string): ExitCopy {
+/** Opens the file that `exportCopy()` made with this password. */
+export async function readExitCopy(text: string, password: string): Promise<ExitCopy> {
+  const plain = await unsealCopy(text, password);
   try {
-    const copy = JSON.parse(text) as ExitCopy;
+    const copy = JSON.parse(plain) as ExitCopy;
     if (isCopy(copy)) {
       return copy;
     }

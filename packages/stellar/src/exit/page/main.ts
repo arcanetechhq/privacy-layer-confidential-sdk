@@ -16,6 +16,7 @@ function start(): void {
     type: 'url',
     placeholder: 'A public node of this network',
   });
+  const password = element('input', { type: 'password', autocomplete: 'off' });
   const connect = (networkPassphrase: string) => {
     const url = node.value.trim() || NODES.get(networkPassphrase);
     if (!url) {
@@ -28,17 +29,21 @@ function start(): void {
   };
   const open =
     <T extends { networkPassphrase: string }>(
-      read: (text: string) => T,
+      read: (text: string) => T | Promise<T>,
       next: (value: T, network: ExitNetwork) => Promise<void>,
     ) =>
     async ([text = '']: string[]) => {
-      const value = read(text);
+      const value = await read(text);
       await next(value, connect(value.networkPassphrase));
       tell('');
     };
   show(
     element('h2', {}, 'Start'),
-    field('I have a copy of the account', files(open(readExitCopy, showPrepare))),
+    field('Password of the copy', password),
+    field(
+      'I have a copy of the account',
+      files(open((text) => readExitCopy(text, password.value), showPrepare)),
+    ),
     field('Somebody sent me a file to sign', files(open(readExitRequest, showReview))),
     element(
       'details',

@@ -1,4 +1,5 @@
 import { EXIT_COPY_VERSION, type ExitCopy, type ExitOpening } from '../exit/copy.js';
+import { sealCopy } from '../exit/sealed-copy.js';
 import type { Runtime } from './book.js';
 import { contractFromPair, core, fieldHex, type PlacedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
@@ -9,6 +10,7 @@ import { teamInForce, type Opened } from './workspace.js';
 export async function exportCopy(
   runtime: Runtime,
   { book, state }: Opened,
+  password: string,
 ): Promise<string> {
   const { account } = book;
   const { record, money } = state;
@@ -43,5 +45,5 @@ export async function exportCopy(
       })),
     }),
   };
-  return JSON.stringify(copy, undefined, 2);
+  return sealCopy(JSON.stringify(copy), password);
 }

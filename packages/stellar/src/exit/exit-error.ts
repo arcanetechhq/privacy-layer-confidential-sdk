@@ -3,6 +3,8 @@ export class ExitError extends Error {
   constructor(
     readonly code:
       | 'bad_copy'
+      | 'weak_password'
+      | 'wrong_password'
       | 'bad_request'
       | 'bad_destination'
       | 'wrong_signers'

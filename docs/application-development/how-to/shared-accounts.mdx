@@ -7,12 +7,12 @@ A shared account belongs to several people. Every payment, withdrawal, and team 
 
 ## What others see
 
-| Operation | Public | Private |
-| --- | --- | --- |
-| Payment to the account | Nothing new: it looks like any other private payment | That the payee is a shared account |
-| Payment from the account | That some shared account made an operation | Which account, its members, payee, asset, amount |
-| Withdrawal | Recipient, asset, amount | Which account, its members |
-| Team change | That some shared account made an operation | Which account, both teams |
+| Operation                | Public                                               | Private                                          |
+| ------------------------ | ---------------------------------------------------- | ------------------------------------------------ |
+| Payment to the account   | Nothing new: it looks like any other private payment | That the payee is a shared account               |
+| Payment from the account | That some shared account made an operation           | Which account, its members, payee, asset, amount |
+| Withdrawal               | Recipient, asset, amount                             | Which account, its members                       |
+| Team change              | That some shared account made an operation           | Which account, both teams                        |
 
 A relayer submits every operation, so no member shows up on the network. The members of an account see everything in it.
 
@@ -43,14 +43,15 @@ const accounts = await createStellarSharedAccounts({
 - `assets` lists the token contracts the application supports. Money in other tokens is not shown.
 
 <Warning>
-  Public nodes keep payments for a few days. Pass `findNotes` to read older payments from your private-data service. Without it, one member has to open the account within those days after each incoming payment.
+  Public nodes keep payments for a few days. Pass `findNotes` to read older payments
+  from your private-data service. Without it, one member has to open the account within
+  those days after each incoming payment.
 </Warning>
 
 ```tsx
 const accounts = await createStellarSharedAccounts({
   ...config,
-  findNotes: ({ privateAddress, asset }) =>
-    outputNotes.find({ privateAddress, asset }),
+  findNotes: ({ privateAddress, asset }) => outputNotes.find({ privateAddress, asset }),
 });
 ```
 
@@ -119,7 +120,8 @@ const { txHash } = await accounts.send(account.id, requestId);
 `cancel()` stops a request of the caller. `decline()` tells the others that the caller does not agree. When too few members are left to approve, the request gets the status `declined`. Applications neither sign nor send a cancelled or declined request.
 
 <Warning>
-  An approval cannot be taken back. A member with a changed application can still send a request that has enough approvals. To stop it for certain, change the team.
+  An approval cannot be taken back. A member with a changed application can still send a
+  request that has enough approvals. To stop it for certain, change the team.
 </Warning>
 
 ## Change the team
@@ -182,24 +184,26 @@ try {
 
 After the member has read the warnings, call `approve()` with `{ warningsRead: true }`.
 
-| Code | What to do |
-| --- | --- |
-| `merge_first` | Merge, then pay |
-| `account_is_behind` | Ask another member to open the account, then `sync()` |
-| `payee_changed` | The recipient's private address is not the one in the request. Prepare a new request |
-| `fee_changed` | Prepare a new request |
-| `member_not_registered` | Ask the member to register a private address |
+| Code                    | What to do                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `merge_first`           | Merge, then pay                                                                      |
+| `account_is_behind`     | Ask another member to open the account, then `sync()`                                |
+| `payee_changed`         | The recipient's private address is not the one in the request. Prepare a new request |
+| `fee_changed`           | Prepare a new request                                                                |
+| `member_not_registered` | Ask the member to register a private address                                         |
 
 ## Keep a copy
 
-`exportCopy()` returns the secrets and the money of one account as text. With it the members can withdraw without any service.
+`exportCopy()` returns an encrypted file with the secrets and the money of one account. The member chooses the password, at least 12 characters. With it the members can withdraw without any service.
 
 ```tsx
-const copy = await accounts.exportCopy(account.id);
+const copy = await accounts.exportCopy(account.id, password);
 ```
 
 <Warning>
-  Whoever has the copy sees the account. Store it like a password, and export it again after each operation.
+  Whoever has the copy and its password sees the account. Nobody can restore a lost
+  password. Keep the password apart from the file, and export the copy again after each
+  operation.
 </Warning>
 
 ## Withdraw without any service
@@ -212,7 +216,7 @@ Put the file where members can download it together with the copy:
 import exitPage from '@arcanetech/privacy-sdk-stellar/exit/page.html?url';
 ```
 
-1. One member opens the copy, enters the destination, chooses who signs, signs, and saves the file.
+1. One member enters the password, opens the copy, enters the destination, chooses who signs, signs, and saves the file.
 2. The other signers open that file, check the amount and the destination, sign, and send it back.
 3. Any member adds the signed files and sends the withdrawal. The wallet that sends pays the network fee.
 
@@ -223,7 +227,9 @@ python3 -m http.server 8080
 ```
 
 <Warning>
-  This withdrawal is public and final. The members, the threshold, the amounts, and the key of the account stay on the network forever. Withdraw everything, then open a new account.
+  This withdrawal is public and final. The members, the threshold, the amounts, and the
+  key of the account stay on the network forever. Withdraw everything, then open a new
+  account.
 </Warning>
 
 To build the same steps into your application, or to use another wallet, call the functions of the page:
@@ -238,7 +244,7 @@ import {
   signExit,
 } from '@arcanetech/privacy-sdk-stellar/exit';
 
-const copy = readExitCopy(copyText);
+const copy = await readExitCopy(copyText, password);
 const network = new ExitNetwork(rpcUrl, copy.networkPassphrase);
 const { parts } = await network.checkCopy(copy);
 const request = prepareExit({

@@ -147,10 +147,10 @@ export class SharedAccountsService {
     });
   }
 
-  /** The secrets and the money of one account as text, for a copy that works without any service. Keep it secret. */
-  exportCopy(accountId: string): Promise<string> {
+  /** An encrypted file with the secrets and the money of one account. It works without any service, and nobody can restore its password. */
+  exportCopy(accountId: string, password: string): Promise<string> {
     return this.workspace.inTurn(async () =>
-      exportCopy(this.runtime, await this.workspace.open(accountId)),
+      exportCopy(this.runtime, await this.workspace.open(accountId), password),
     );
   }
 
