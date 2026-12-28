@@ -7,7 +7,7 @@ import { readAll } from './exchange.js';
 import { mergeBook, openInvitation } from './invitations.js';
 import { findKeptNotes } from './kept-notes.js';
 import { accountAddress, sendInvites } from './members.js';
-import { unpack, type OpenedFile } from './passing.js';
+import { unpack, type OpenedFile } from './unpacking.js';
 import { syncPool } from './pool-sync.js';
 import type { PoolSnapshot } from './ports.js';
 import { readState, type AccountState, type RequestState } from './state.js';

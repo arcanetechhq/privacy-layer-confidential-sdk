@@ -94,16 +94,16 @@ async function through(
   }
 }
 
-/** What fits into one part: all that is needed, then as much of the rest as there is room for, in the same order. */
-export function fitting(needed: readonly Signed[], rest: readonly Signed[]): Signed[] {
-  const chosen = new Set(needed);
-  let room = MOST_UNPACKED_BYTES - sizeOf(needed);
-  for (const signed of rest) {
-    room -= sizeOf([signed]);
-    if (room < 0 || chosen.size === MOST_MESSAGES) {
-      break;
+/** What fits into one part, the first ones before the others. Too long ones are passed over. */
+export function fitting(messages: readonly Signed[]): Signed[] {
+  const chosen = new Set<Signed>();
+  let room = MOST_UNPACKED_BYTES;
+  for (const signed of messages) {
+    const size = sizeOf([signed]);
+    if (size <= room && chosen.size < MOST_MESSAGES) {
+      chosen.add(signed);
+      room -= size;
     }
-    chosen.add(signed);
   }
   return [...chosen];
 }

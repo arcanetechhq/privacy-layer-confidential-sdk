@@ -7,7 +7,12 @@ import {
   type SharedAccountExchange,
 } from '../../src/shared-accounts/exchange.js';
 import { sealSigned, signMessage } from '../../src/shared-accounts/messages.js';
-import { readParcel, sealAll, writeParcel } from '../../src/shared-accounts/parcel.js';
+import {
+  openAll,
+  readParcel,
+  sealAll,
+  writeParcel,
+} from '../../src/shared-accounts/parcel.js';
 import { buildMerge, buildPayment } from '../../src/shared-accounts/requests.js';
 import { channelSeed, openChannel } from '../../src/shared-accounts/secrets.js';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
@@ -301,6 +306,30 @@ describe('a file', { timeout: PATIENCE }, () => {
     expect(await eve.sync()).toEqual([]);
   });
 
+  it('has only a few introductions looked at', async () => {
+    const parts = readParcel(await ann.exportInvitation(id));
+    const channel = await firstChannel();
+    const [good] = (await openAll(channel, parts.at(-1)!.body))!;
+    const { signature } = await signMessage(channel, people.eve.secret, {
+      kind: 'opened',
+    });
+    const withBad = async (count: number) => {
+      const bad = Array.from({ length: count }, () => ({ ...good!, signature }));
+      const body = await sealAll(channel, [...bad, good!]);
+      return writeParcel([...parts.slice(0, -1), { kind: 'messages', body }]);
+    };
+    const newcomer = async () => {
+      people.bob.stored.clear();
+      return appOf(people.bob, down);
+    };
+    const first = await newcomer();
+    await expect(first.openFile(await withBad(3))).rejects.toMatchObject({
+      code: 'not_for_you',
+    });
+    const second = await newcomer();
+    expect(await second.openFile(await withBad(2))).toEqual({ accountId: id });
+  });
+
   it('is refused when it is damaged', async () => {
     const parts = readParcel(text);
     const spoiled = parts.map(({ kind, body }) => {
@@ -367,6 +396,28 @@ describe('a file', { timeout: PATIENCE }, () => {
       await expect(bob.openFile(text)).rejects.toMatchObject({ code: 'not_for_you' });
     });
 
+    it('cannot stop a request from being passed on', async () => {
+      const channel = await firstChannel();
+      const request = BigInt(`0x${requestId}`);
+      const text = core.toMessage({ kind: 'decline', request });
+      const other = await openStoreFile(await createRuntime(people.ann.config()));
+      const { books, ...state } = await other.load();
+      const { team } = books[0]!.teams[0]!;
+      for (let count = 0; count < 120; count += 1) {
+        books[0]!.items.push({
+          team: team.hash,
+          from: network.registry.get(people.bob.address)!.pub,
+          message: { kind: 'decline', request },
+          signed: { text: `${text}${' '.repeat(count)}`, signature: {} as never },
+        });
+      }
+      await other.save({ ...state, books });
+      const again = await appOf(people.ann);
+      const part = readParcel(await again.exportRequest(id, requestId)).at(-1)!;
+      const messages = await openAll(channel, part.body);
+      expect(messages!.length).toBeLessThan(10);
+    });
+
     it('cannot make the others keep a very long name', async () => {
       const name = 'x'.repeat(10_000);
       const long = await forge(people.ann, { kind: 'rename', name });
@@ -380,8 +431,13 @@ describe('a file', { timeout: PATIENCE }, () => {
         channel,
         Array.from({ length: 101 }, () => one),
       );
-      const part = { kind: 'messages' as const, body };
-      for (const parts of [[part], Array.from({ length: 9 }, () => part)]) {
+      const short = await sealAll(channel, [one]);
+      const many = Array.from({ length: 9 }, () => short);
+      for (const bodies of [[body], many]) {
+        const parts = bodies.map((each) => ({
+          kind: 'messages' as const,
+          body: each,
+        }));
         await expect(bob.openFile(writeParcel(parts))).rejects.toMatchObject({
           code: 'bad_file',
         });
