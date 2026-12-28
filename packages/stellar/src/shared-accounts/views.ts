@@ -2,7 +2,7 @@ import type { Book, BookStatus, Runtime, TeamEntry } from './book.js';
 import { isClosed } from './closing.js';
 import { oldCopy, type OldCopy } from './copy-mark.js';
 import { namer } from './namer.js';
-import { viewId } from './book.js';
+import { isUnsent, viewId } from './book.js';
 import { peopleOf, teamName } from './names.js';
 import { contractFromPair, fieldHex, samePoint, type Pair } from './core.js';
 import { withReceipt, type Receipt } from './receipts.js';
@@ -194,8 +194,7 @@ function viewRequest(
     declinedBy: names(request.declinedBy),
     ...actionsOf(runtime, book, state, request),
     isUnsent: book.items.some(
-      (item) =>
-        item.ahead === 'unsent' && subjectOf(item.message) === message.request.id,
+      (item) => isUnsent(item) && subjectOf(item.message) === message.request.id,
     ),
     ...(request.operation ? withReceipt(book, request.operation.at) : {}),
   };

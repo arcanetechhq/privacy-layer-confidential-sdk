@@ -107,8 +107,11 @@ export async function sendInvites(runtime: Runtime, book: Book): Promise<void> {
     if (team) {
       const sealed = await sealInvitation(runtime, team, invite.to);
       const outcome = await whenOpen(() => runtime.config.exchange.invite(sealed));
-      if (outcome !== 'taken') {
+      if (outcome === 'closed') {
         return;
+      }
+      if (outcome === 'refused') {
+        continue;
       }
     }
     book.invites = book.invites.filter((known) => known !== invite);

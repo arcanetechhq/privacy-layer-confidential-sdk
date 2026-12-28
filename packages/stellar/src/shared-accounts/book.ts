@@ -25,7 +25,7 @@ export type Item = {
   /** Kept for messages that can go to the others as a file. */
   signed?: Signed;
   /** Known before the exchange has shown it: `unsent` waits until the exchange takes it, `told` was sent or came as a file. */
-  ahead?: 'unsent' | 'told';
+  ahead?: 'unsent' | 'refused' | 'told';
 };
 /** Somebody to be told about a team, and the exchange has not taken the invitation yet. */
 export type Invite = { team: bigint; to: Pair };
@@ -167,3 +167,7 @@ export function plainText(value: unknown): string {
   }
   return typeof value === 'string' ? value : '';
 }
+
+/** The exchange does not have it, so the others know it only from a file. */
+export const isUnsent = ({ ahead }: Item): boolean =>
+  ahead === 'unsent' || ahead === 'refused';

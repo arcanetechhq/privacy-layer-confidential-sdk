@@ -15,7 +15,9 @@ const UPDATED =
 const NOT_READ =
   'This node did not tell what happened after the copy was made. Later payments to the account are missing here.';
 const MAY_LACK =
-  'This node no longer keeps everything that happened after the copy was made. Some money may be missing here. Try a node with a longer history, or a newer copy, to withdraw all of it.';
+  'This node no longer keeps everything that happened after the copy was made. Some money may be missing here, and the account may already be closed: send nothing to its address until you know. Try a node with a longer history, or a newer copy, to withdraw all of it.';
+const FROM_NODE =
+  'The amounts and the members are what one node tells. If they do not look right, open the copy again with another node before anybody signs: a withdrawal the network refuses still shows the account to everybody.';
 const CLOSED =
   'Money already left this account this way, so the account is closed. Do not send anything to its address. Withdraw the rest here, and open a new account.';
 
@@ -90,6 +92,7 @@ export async function showPrepare(
     ...(isOutdated ? [OUTDATED] : []),
     ...found,
     ...(isClosed ? [CLOSED] : []),
+    ...(parts.length > 0 && !isOutdated ? [FROM_NODE] : []),
     ...(parts.length === 0 ? ['No money is left that this copy can withdraw.'] : []),
   ];
   show(

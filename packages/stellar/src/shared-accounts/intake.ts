@@ -93,6 +93,9 @@ function isRepeated(book: Book, team: bigint, message: SharedMessage): boolean {
 
 const REPORTS: ReadonlySet<string> = new Set(['operation', 'payments', 'closed']);
 
+/** The last one counts, so the same name may be given again. Others say nothing new the second time. */
+const NAMES: ReadonlySet<string> = new Set(['rename', 'people']);
+
 /** Reports are kept signed only until the exchange has them: everybody can read them in the pool. */
 function settle(item: Item): void {
   delete item.ahead;
@@ -117,6 +120,7 @@ export async function takeMessage(
   if (!core.inTeam(pubs, from)) {
     return undefined;
   }
+  const canRepeat = NAMES.has(message.kind) && ahead !== 'told';
   const twin =
     ahead === 'unsent'
       ? undefined
@@ -124,7 +128,7 @@ export async function takeMessage(
           (item) =>
             item.signed?.text === signed.text &&
             samePoint(item.from, from) &&
-            (ahead === 'told' || item.ahead !== undefined),
+            (!canRepeat || item.ahead !== undefined),
         );
   if (twin) {
     if (!ahead) {

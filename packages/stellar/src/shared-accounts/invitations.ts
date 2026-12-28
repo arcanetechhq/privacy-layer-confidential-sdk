@@ -150,7 +150,8 @@ export function mergeBook(books: Book[], found: Book): void {
   for (const { team, members } of found.teams) {
     addTeam(known, { team, members });
   }
-  if (found.joined) {
+  // An old invitation can be shown again, and it knows less.
+  if (found.joined && (found.joined.index ?? -1) >= (known.joined?.index ?? -1)) {
     known.joined = found.joined;
   }
 }

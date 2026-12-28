@@ -8,7 +8,7 @@ import {
   type SharedRequest,
   type Signature,
 } from './core.js';
-import { isWellFormed } from './message-shape.js';
+import { isTooLong, isWellFormed } from './message-shape.js';
 import type { People } from './names.js';
 import type { Receipt } from './receipts.js';
 import { sha256, type Channel } from './secrets.js';
@@ -113,11 +113,14 @@ export async function readSigned(
 ): Promise<ReadMessage | undefined> {
   try {
     const { text, signature } = signed;
+    if (isTooLong(text)) {
+      return undefined;
+    }
     if (!core.verifyFieldMessage(signature, await statement(channel, text))) {
       return undefined;
     }
     const message = core.fromMessage<SharedMessage>(text);
-    return isWellFormed(message)
+    return isWellFormed(message) && !isTooLong(text, message.kind)
       ? { from: signature.pub, message, signed: { text, signature } }
       : undefined;
   } catch {

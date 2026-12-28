@@ -9,8 +9,11 @@ const LENGTH_BYTES = 4;
 const HEADER_BYTES = LENGTH_BYTES + 1;
 /** Larger texts are refused before anything is computed. */
 const MOST_CHARACTERS = 4_000_000;
-const MOST_UNPACKED_BYTES = 16_000_000;
+const MOST_UNPACKED_BYTES = 1_000_000;
 const MOST_PARTS = 40;
+/** One for each team a request was sent to. */
+const MOST_MESSAGE_PARTS = 8;
+const MOST_MESSAGES = 100;
 const TEXT = /^[\w-]+$/u;
 
 type PartKind = 'invitation' | 'messages';
@@ -59,8 +62,14 @@ export function readParcel(given: string): Part[] {
     parts.push({ kind, body: bytes.subarray(at + HEADER_BYTES, end) });
     at = end;
   }
+  if (parts.filter(({ kind }) => kind === 'messages').length > MOST_MESSAGE_PARTS) {
+    return refuse();
+  }
   return parts;
 }
+
+const sizeOf = (messages: readonly Signed[]): number =>
+  Buffer.byteLength(core.toMessage(messages));
 
 async function through(
   bytes: Uint8Array,
@@ -83,6 +92,20 @@ async function through(
     }
     chunks.push(value);
   }
+}
+
+/** What fits into one part: all that is needed, then as much of the rest as there is room for, in the same order. */
+export function fitting(needed: readonly Signed[], rest: readonly Signed[]): Signed[] {
+  const chosen = new Set(needed);
+  let room = MOST_UNPACKED_BYTES - sizeOf(needed);
+  for (const signed of rest) {
+    room -= sizeOf([signed]);
+    if (room < 0 || chosen.size === MOST_MESSAGES) {
+      break;
+    }
+    chosen.add(signed);
+  }
+  return [...chosen];
 }
 
 /** Packed first: a link has to be short, and sealed bytes cannot be packed. */
@@ -108,7 +131,9 @@ export async function openAll(
     const step = new DecompressionStream('gzip');
     const plain = await through(packed, step, MOST_UNPACKED_BYTES);
     const messages = core.fromMessage<unknown>(plain.toString('utf8'));
-    return Array.isArray(messages) ? (messages as Signed[]) : refuse();
+    return Array.isArray(messages) && messages.length <= MOST_MESSAGES
+      ? (messages as Signed[])
+      : refuse();
   } catch {
     return refuse();
   }

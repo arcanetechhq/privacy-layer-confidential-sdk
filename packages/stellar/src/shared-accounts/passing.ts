@@ -1,5 +1,12 @@
 import type { Buffer } from 'buffer';
-import { viewId, type Book, type Item, type Runtime, type TeamEntry } from './book.js';
+import {
+  isUnsent,
+  viewId,
+  type Book,
+  type Item,
+  type Runtime,
+  type TeamEntry,
+} from './book.js';
 import { channelOf } from './channels.js';
 import { core, fieldHex, samePoint, type OpenTeam, type Pair } from './core.js';
 import { SharedAccountError } from './errors.js';
@@ -11,8 +18,9 @@ import {
   readSigned,
   type ReadMessage,
   type SharedMessage,
+  type Signed,
 } from './messages.js';
-import { openAll, readParcel, sealAll, writeParcel } from './parcel.js';
+import { fitting, openAll, readParcel, sealAll, writeParcel } from './parcel.js';
 import type { PoolSnapshot } from './ports.js';
 import { openChannel } from './secrets.js';
 
@@ -49,22 +57,26 @@ function strangers(runtime: Runtime, book: Book, team: OpenTeam): Pair[] {
   );
 }
 
+const signedOf = (items: Item[]): Signed[] =>
+  items.flatMap(({ signed }) => signed ?? []);
+
 async function pack(
   runtime: Runtime,
   book: Book,
+  /** What the reader needs. The rest is what the exchange has not taken yet, as far as it fits. */
   isNeeded: (item: Item) => boolean,
   invitedTo: (team: OpenTeam) => Pair[],
 ): Promise<string> {
   const invitations: Buffer[] = [];
   const messages: Buffer[] = [];
   for (const { team } of book.teams) {
-    const signed = itemsOf(book, team.hash)
-      .filter((item) => isNeeded(item))
-      .flatMap((item) => item.signed ?? []);
-    if (signed.length === 0) {
+    const items = itemsOf(book, team.hash);
+    const needed = signedOf(items.filter((item) => isNeeded(item)));
+    if (needed.length === 0) {
       continue;
     }
-    messages.push(await sealAll(await channelOf(team), signed));
+    const rest = signedOf(items.filter((item) => isUnsent(item)));
+    messages.push(await sealAll(await channelOf(team), fitting(needed, rest)));
     for (const pub of introduced(book, team.hash) ? invitedTo(team) : []) {
       invitations.push(await sealInvitation(runtime, team, pub));
     }
@@ -78,7 +90,7 @@ async function pack(
   ]);
 }
 
-/** One request with all answers to it, and whatever else the exchange has not taken from this device. */
+/** One request with all answers to it, and whatever else the exchange has not taken for the same teams. */
 export const packRequest = (
   runtime: Runtime,
   book: Book,
@@ -86,21 +98,19 @@ export const packRequest = (
 ): Promise<string> => {
   const id = BigInt(`0x${requestId}`);
   const invitedTo = (team: OpenTeam) => strangers(runtime, book, team);
+  const isAbout = ({ message }: Item) => subjectOf(message) === id;
+  // What was not sent to other teams stays out: former members can read it.
   const teams = new Set(
-    book.teams
-      .filter(({ team }) => invitedTo(team).length > 0)
-      .filter(({ team: { hash } }) =>
-        itemsOf(book, hash).some(({ message }) => subjectOf(message) === id),
-      )
-      .map(({ team }) => team.hash),
+    book.items.filter((item) => isAbout(item)).map(({ team }) => team),
   );
+  const isForStrangers = (hash: bigint) =>
+    book.teams.some(({ team }) => team.hash === hash && invitedTo(team).length > 0);
   return pack(
     runtime,
     book,
-    ({ message, ahead, team }) =>
-      subjectOf(message) === id ||
-      ahead === 'unsent' ||
-      (teams.has(team) && isIntroduction(message)),
+    (item) =>
+      teams.has(item.team) &&
+      (isAbout(item) || (isIntroduction(item.message) && isForStrangers(item.team))),
     invitedTo,
   );
 };
@@ -117,21 +127,37 @@ export const packInvitation = (
   pack(
     runtime,
     book,
-    ({ message, ahead, team }) =>
-      ahead === 'unsent' || (team === now.team.hash && isIntroduction(message)),
+    (item) => item.team === now.team.hash && isIntroduction(item.message),
     ({ pubs }) => pubs.filter((pub) => !samePoint(pub, runtime.me)),
   );
+
+/** Anybody can invite anybody, and a signature takes time to check, so only a few are. */
+const MOST_INTRODUCTIONS = 3;
+
+function looksLikeIntroduction({ text }: Signed): boolean {
+  try {
+    return isIntroduction(core.fromMessage<SharedMessage>(text));
+  } catch {
+    return false;
+  }
+}
 
 async function introductionIn(
   bodies: readonly Uint8Array[],
   seed: Uint8Array,
 ): Promise<ReadMessage | undefined> {
   const channel = await openChannel(seed);
-  const signed = await Promise.all(bodies.map((body) => openAll(channel, body)));
-  const read = await Promise.all(
-    signed.flatMap((all) => all ?? []).map((one) => readSigned(channel, one)),
-  );
-  return read.find((one) => one && isIntroduction(one.message));
+  for (const body of bodies) {
+    const signed = (await openAll(channel, body)) ?? [];
+    const introductions = signed.filter((one) => looksLikeIntroduction(one));
+    for (const one of introductions.slice(0, MOST_INTRODUCTIONS)) {
+      const read = await readSigned(channel, one);
+      if (read) {
+        return read;
+      }
+    }
+  }
+  return undefined;
 }
 
 async function takeInvitations(
@@ -141,10 +167,16 @@ async function takeInvitations(
 ): Promise<Book[]> {
   const { invitations, messages, snapshot } = input;
   const found: Book[] = [];
+  const tried = new Set<string>();
   for (const body of invitations) {
-    const book = await openInvitation(runtime, body, snapshot, (seed) =>
-      introductionIn(messages, seed),
-    );
+    const book = await openInvitation(runtime, body, snapshot, async (seed) => {
+      const id = seed.toString('hex');
+      if (tried.has(id)) {
+        return;
+      }
+      tried.add(id);
+      return introductionIn(messages, seed);
+    });
     if (book) {
       mergeBook(books, book);
       const known = books.find(({ account }) => account.id === book.account.id);
@@ -176,6 +208,13 @@ async function takeMessages(
   return items;
 }
 
+const isKnown = (book: Book, id: bigint): boolean =>
+  book.items.some(
+    ({ message }) =>
+      (message.kind === 'request' || message.kind === 'change') &&
+      message.request.id === id,
+  );
+
 /** What a file or a link was about, to show it. */
 export type OpenedFile = { accountId: string; requestId?: string };
 
@@ -201,7 +240,7 @@ export async function unpack(
     if (items.length > 0 || invited.includes(book)) {
       const id = items
         .map(({ message }) => subjectOf(message))
-        .findLast((subject) => subject !== undefined);
+        .findLast((subject) => subject !== undefined && isKnown(book, subject));
       return {
         book,
         opened: {

@@ -1,4 +1,4 @@
-import type { Book, Item, Runtime, TeamEntry } from './book.js';
+import type { Book, Runtime, TeamEntry } from './book.js';
 import type { OpenTeam } from './core.js';
 import { readAll, SharedAccountExchangeError } from './exchange.js';
 import { takeMessage } from './intake.js';
@@ -41,6 +41,8 @@ export async function whenOpen(work: () => Promise<void>): Promise<Outcome> {
   }
 }
 
+const AFTER = { taken: 'told', refused: 'refused', closed: 'unsent' } as const;
+
 async function append(
   runtime: Runtime,
   channel: Channel,
@@ -64,17 +66,14 @@ export async function post(
     ? await takeMessage(runtime, book, entry, { read, ahead: 'unsent' })
     : undefined;
   const outcome = await append(runtime, channel, signed);
-  if (item && outcome === 'taken') {
-    item.ahead = 'told';
+  if (item) {
+    item.ahead = AFTER[outcome];
   }
 }
 
-const isUnsent = ({ ahead, signed }: Item): boolean =>
-  ahead === 'unsent' && signed !== undefined;
-
 /** Tries again what the exchange has not taken, in the same order. */
 export async function sendAgain(runtime: Runtime, book: Book): Promise<void> {
-  for (const item of book.items.filter((known) => isUnsent(known))) {
+  for (const item of book.items.filter(({ ahead }) => ahead === 'unsent')) {
     const entry = book.teams.find(({ team }) => team.hash === item.team);
     if (!entry || !item.signed) {
       continue;
@@ -83,9 +82,7 @@ export async function sendAgain(runtime: Runtime, book: Book): Promise<void> {
     if (outcome === 'closed') {
       return;
     }
-    if (outcome === 'taken') {
-      item.ahead = 'told';
-    }
+    item.ahead = AFTER[outcome];
   }
 }
 

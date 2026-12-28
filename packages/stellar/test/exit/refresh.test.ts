@@ -134,6 +134,34 @@ describe('an older copy', { timeout: PATIENCE }, () => {
     }
   });
 
+  it('tells when only a payment to the account is forgotten', async () => {
+    const old = await copyOf(annApp);
+    network.pay(address, 5n);
+    const forgetful = node(network.leaves.length);
+    const { copy, mayLackMoney } = await refreshCopy(old, forgetful);
+    expect(copy.recordNullifier).toBe(old.recordNullifier);
+    expect(mayLackMoney).toBe(true);
+  });
+
+  it('does not take a later record that is already used', async () => {
+    const old = await copyOf(annApp);
+    await pay();
+    const forgotten = network.leaves.length;
+    await pay();
+    await pay();
+    const { isUsed, poolSince } = node(forgotten);
+    const partial: ExitPool = {
+      isUsed,
+      poolSince: async (pool, from) => {
+        const since = await poolSince(pool, from);
+        return { ...since, operations: since.operations.slice(0, 1), isWhole: false };
+      },
+    };
+    await expect(refreshCopy(old, partial)).rejects.toMatchObject({
+      code: 'copy_too_old',
+    });
+  });
+
   it('says so when the node remembers nothing useful', async () => {
     const old = await copyOf(annApp);
     await pay();

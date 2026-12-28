@@ -6,7 +6,7 @@ import {
   SharedAccountExchangeError,
   type SharedAccountExchange,
 } from '../../src/shared-accounts/exchange.js';
-import { signMessage } from '../../src/shared-accounts/messages.js';
+import { sealSigned, signMessage } from '../../src/shared-accounts/messages.js';
 import { readParcel, sealAll, writeParcel } from '../../src/shared-accounts/parcel.js';
 import { buildMerge, buildPayment } from '../../src/shared-accounts/requests.js';
 import { channelSeed, openChannel } from '../../src/shared-accounts/secrets.js';
@@ -122,6 +122,28 @@ describe('without the exchange', { timeout: PATIENCE }, () => {
     });
   });
 
+  it('an invitation waits until the account can be read there', async () => {
+    const append = no;
+    const ann = await appOf(people.ann, { append });
+    await create(ann, ['ann', 'bob']);
+    await only(ann);
+    expect(network.invitations).toHaveLength(0);
+    await only(await appOf(people.ann));
+    expect(network.invitations.length).toBeGreaterThan(0);
+  });
+
+  it('a long time without the exchange still gives a file that opens', async () => {
+    const ann = await appOf(people.ann, down);
+    const id = await create(ann, ['ann', 'bob']);
+    for (let count = 0; count < 110; count += 1) {
+      await ann.rename(id, `Board ${count}`);
+    }
+    const requestId = await pay(ann, id);
+    const bob = await appOf(people.bob, down);
+    const opened = await bob.openFile(await ann.exportRequest(id, requestId));
+    expect(opened).toEqual({ accountId: id, requestId });
+  });
+
   it('a request alone brings a member who does not know the account yet', async () => {
     const ann = await appOf(people.ann, down);
     const id = await create(ann, ['ann', 'bob']);
@@ -197,6 +219,37 @@ describe('when the exchange works again', { timeout: PATIENCE }, () => {
     }
   });
 
+  it('does not store a repeated answer, and stops sending what is refused for good', async () => {
+    const start = await appOf(people.ann);
+    const id = await create(start, ['ann', 'bob']);
+    const bob = await appOf(people.bob);
+    await only(bob);
+    let tries = 0;
+    const append = () => {
+      tries += 1;
+      return Promise.reject(new SharedAccountExchangeError('too_large', 413));
+    };
+    const ann = await appOf(people.ann, { append });
+    const requestId = await pay(ann, id);
+    const before = tries;
+    expect(await only(ann)).toMatchObject({ requests: [{ isUnsent: true }] });
+    expect(tries).toBe(before);
+
+    await bob.openFile(await ann.exportRequest(id, requestId));
+    const { items } = await storedBy(people.ann);
+    const approval = items.find(({ message }) => message.kind === 'approval');
+    const channel = await firstChannel();
+    for (let copy = 0; copy < 3; copy += 1) {
+      const sealed = await sealSigned(channel, approval!.signed!);
+      await network.exchange().append(channel, sealed);
+    }
+    await only(bob);
+    const stored = await storedBy(people.bob);
+    expect(
+      stored.items.filter(({ message }) => message.kind === 'approval'),
+    ).toHaveLength(1);
+  });
+
   it('does not repeat messages after a page that failed', async () => {
     const ann = await appOf(people.ann);
     const id = await create(ann, ['ann', 'bob']);
@@ -263,12 +316,22 @@ describe('a file', { timeout: PATIENCE }, () => {
     }
   });
 
+  it('leads to no request when it brings only an answer', async () => {
+    const { items } = await storedBy(people.ann);
+    const { message } = items.find((item) => item.message.kind === 'approval')!;
+    const lonely = await forge(people.ann, message);
+    expect(await bob.openFile(lonely)).toEqual({ accountId: id });
+  });
+
   it('can be opened twice', async () => {
     await bob.openFile(text);
     await bob.openFile(text);
     const [account] = await bob.list();
     expect(account!.requests).toHaveLength(1);
     expect(account!.requests[0]!.approvedBy).toEqual([people.ann.address]);
+    const { items } = await storedBy(people.bob);
+    const texts = items.flatMap(({ signed }) => signed?.text ?? []);
+    expect(new Set(texts).size).toBe(texts.length);
   });
 
   it('does not bring back a request its author has cancelled', async () => {
@@ -304,9 +367,32 @@ describe('a file', { timeout: PATIENCE }, () => {
       await expect(bob.openFile(text)).rejects.toMatchObject({ code: 'not_for_you' });
     });
 
+    it('cannot make the others keep a very long name', async () => {
+      const name = 'x'.repeat(10_000);
+      const long = await forge(people.ann, { kind: 'rename', name });
+      await expect(bob.openFile(long)).rejects.toMatchObject({ code: 'not_for_you' });
+    });
+
+    it('has a limited number of messages', async () => {
+      const channel = await firstChannel();
+      const one = await signMessage(channel, people.ann.secret, { kind: 'opened' });
+      const body = await sealAll(
+        channel,
+        Array.from({ length: 101 }, () => one),
+      );
+      const part = { kind: 'messages' as const, body };
+      for (const parts of [[part], Array.from({ length: 9 }, () => part)]) {
+        await expect(bob.openFile(writeParcel(parts))).rejects.toMatchObject({
+          code: 'bad_file',
+        });
+      }
+    });
+
     it('cannot fill the memory', async () => {
       const channel = await firstChannel();
-      const bomb = await channel.seal(gzipSync(Buffer.alloc(64_000_000, 0x20)));
+      const spaces = Buffer.alloc(8_000_000, 0x20);
+      const list = Buffer.concat([Buffer.from('['), spaces, Buffer.from(']')]);
+      const bomb = await channel.seal(gzipSync(list));
       await expect(
         bob.openFile(writeParcel([{ kind: 'messages', body: bomb }])),
       ).rejects.toMatchObject({ code: 'bad_file' });

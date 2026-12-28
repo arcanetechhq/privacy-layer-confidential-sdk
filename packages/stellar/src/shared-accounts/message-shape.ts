@@ -92,6 +92,23 @@ const CHECKS: Checks = {
   opened: always,
 };
 
+/** The exchange takes no more in one message, so a file does not either. */
+const MOST_CHARACTERS = 262_144;
+const MOST_IN_SHORT = 4000;
+const SHORT: ReadonlySet<string> = new Set([
+  'approval',
+  'confirmation',
+  'decline',
+  'cancel',
+  'closed',
+  'rename',
+  'opened',
+]);
+
+/** Members keep what they read, so nobody may make them keep more than a message needs. */
+export const isTooLong = (text: string, kind?: SharedMessage['kind']): boolean =>
+  text.length > (kind && SHORT.has(kind) ? MOST_IN_SHORT : MOST_CHARACTERS);
+
 /** A member with a broken or changed application must not stop the others. */
 export function isWellFormed(message: SharedMessage): boolean {
   try {
