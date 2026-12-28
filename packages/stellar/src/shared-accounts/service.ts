@@ -170,22 +170,19 @@ export class SharedAccountsService {
 
   /**
    * Text with one request and the answers to it, for a file or a link when the exchange does not work.
-   * Only members can read it. New members get their invitation in it too.
+   * Only members can read it. New members get their invitation in it too. It needs no network.
    */
-  exportRequest(accountId: string, requestId: string): Promise<string> {
-    return this.workspace.inTurn(async () => {
-      const { book, state } = await this.workspace.open(accountId);
-      findRequest(state, requestId);
-      return packRequest(this.runtime, book, requestId);
-    });
+  async exportRequest(accountId: string, requestId: string): Promise<string> {
+    const book = this.workspace.book(accountId);
+    findRequest(readState(this.runtime, book), requestId);
+    return packRequest(this.runtime, book, requestId);
   }
 
   /** Text that lets the other members of the team in force find the account without the exchange. */
-  exportInvitation(accountId: string): Promise<string> {
-    return this.workspace.inTurn(async () => {
-      const { book, state } = await this.workspace.open(accountId);
-      return packInvitation(this.runtime, book, teamInForce(state));
-    });
+  async exportInvitation(accountId: string): Promise<string> {
+    const book = this.workspace.book(accountId);
+    const team = teamInForce(readState(this.runtime, book));
+    return packInvitation(this.runtime, book, team);
   }
 
   /** Reads what `exportRequest()` or `exportInvitation()` of another member made. Nothing is approved by it. */

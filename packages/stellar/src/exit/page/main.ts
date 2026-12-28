@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer';
 import { Networks } from '@stellar/stellar-sdk';
 import { readExitCopy } from '../copy.js';
 import { ExitNetwork } from '../network.js';
@@ -5,6 +6,9 @@ import { readExitRequest } from '../request.js';
 import { element, field, files, show, tell } from './dom.js';
 import { showPrepare } from './prepare.js';
 import { showReview } from './review.js';
+
+/** Some code the page uses expects the `Buffer` of Node.js. Applications provide it, and a page alone does not. */
+Object.assign(globalThis, { Buffer });
 
 const NODES = new Map<string, string>([
   [Networks.PUBLIC, 'https://mainnet.sorobanrpc.com'],

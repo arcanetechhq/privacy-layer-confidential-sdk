@@ -9,7 +9,7 @@ import { showReview } from './review.js';
 
 const HOURS = 24;
 const OUTDATED =
-  'The account was used after this copy was made, so the pool does not accept this copy any more. This node did not tell what happened since. Try another node, or use a copy made after the last operation.';
+  'The account was used after this copy was made, so the pool does not accept this copy any more. Try another node, or use a copy made after the last operation.';
 const UPDATED =
   'The account was used after this copy was made. The page has brought the copy up to date from the network. Check the amounts and the members.';
 const NOT_READ =
@@ -70,7 +70,8 @@ async function latest(
     if (error instanceof ExitError) {
       throw error;
     }
-    return { copy, notes: [NOT_READ] };
+    const reason = error instanceof Error ? ` (${error.message})` : '';
+    return { copy, notes: [`${NOT_READ}${reason}`] };
   }
 }
 
@@ -86,7 +87,8 @@ export async function showPrepare(
     parts.map(({ asset, amount }) => ({ asset, amount: BigInt(amount) })),
   );
   const notes = [
-    ...(isOutdated ? [OUTDATED] : found),
+    ...(isOutdated ? [OUTDATED] : []),
+    ...found,
     ...(isClosed ? [CLOSED] : []),
     ...(parts.length === 0 ? ['No money is left that this copy can withdraw.'] : []),
   ];
