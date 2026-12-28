@@ -1,25 +1,47 @@
+import { EXIT_COPY_VERSION, type ExitCopy, type ExitOpening } from '../exit/copy.js';
 import type { Runtime } from './book.js';
-import { core } from './core.js';
+import { contractFromPair, core, fieldHex, type PlacedNote } from './core.js';
+import { SharedAccountError } from './errors.js';
 import { accountAddress } from './members.js';
 import { teamInForce, type Opened } from './workspace.js';
 
-const COPY_VERSION = 1;
-
-/** What the open exit needs: the network forgets the operations in which the notes and the record were published. */
+/** The network forgets the operations in which the money and the team were published. This copy does not. */
 export async function exportCopy(
   runtime: Runtime,
   { book, state }: Opened,
 ): Promise<string> {
-  const { pool, registryContract } = runtime.config;
+  const { account } = book;
   const { record, money } = state;
-  return core.toMessage({
-    version: COPY_VERSION,
-    poolContract: pool.address,
-    registryContract,
-    address: await accountAddress(book.account),
-    account: book.account,
-    ...(record ? { record } : {}),
-    members: teamInForce(state).members,
-    money,
+  const { team, members } = teamInForce(state);
+  if (record === undefined) {
+    throw new SharedAccountError('not_in_team', 'You are not in the team in force.');
+  }
+  const part = (note: PlacedNote) => ({
+    asset: contractFromPair(note.asset),
+    amount: note.value.toString(),
+    nullifier: fieldHex(core.noteNullifier(account, note)),
+    // Plain values only, as they are after a file was written and read.
+    opening: core.exitOpening(account, record, note) as ExitOpening,
   });
+  const copy: ExitCopy = {
+    version: EXIT_COPY_VERSION,
+    networkPassphrase: runtime.config.networkPassphrase,
+    poolContract: runtime.config.pool.address,
+    registryContract: runtime.config.registryContract,
+    address: await accountAddress(account),
+    members: [...members],
+    threshold: Number(team.threshold),
+    recordNullifier: fieldHex(core.recordOf(account, record)),
+    parts: money.map((note) => part(note)),
+    secrets: core.toMessage({
+      account,
+      record,
+      money,
+      teams: book.teams.map(({ team: known, members: wallets }) => ({
+        team: known,
+        members: wallets,
+      })),
+    }),
+  };
+  return JSON.stringify(copy, undefined, 2);
 }

@@ -239,6 +239,9 @@ describe('team of a shared account', { timeout: PATIENCE }, () => {
     await bob!.confirm(id, back);
     await eve!.sync();
     await eve!.confirm(id, back);
+    await expect(ann!.approve(id, back)).rejects.toMatchObject({
+      code: 'needs_attention',
+    });
     await ann!.approve(id, back, { warningsRead: true });
     await bob!.approve(id, back, { warningsRead: true });
     await bob!.send(id, back);
@@ -267,7 +270,10 @@ describe('device of a member', { timeout: PATIENCE }, () => {
   it('gets payments the network forgot from a private-data service', async () => {
     network.pay(address, 100n);
     network.pay(address, 7n, { asset: EURC });
-    const { notes } = network.snapshot();
+    const elsewhere = new Network();
+    elsewhere.registry = network.registry;
+    elsewhere.pay(address, 1000n);
+    const notes = [...network.notes, ...elsewhere.notes];
     network.forget();
     expect(await balance(apps[0]!)).toBe(0n);
     const [eve] = people.slice(2);
@@ -288,7 +294,7 @@ describe('device of a member', { timeout: PATIENCE }, () => {
         return [
           { ...first!, encryptedData: 'broken' },
           { ...first!, commitment: fieldHex(5n) },
-          first!,
+          ...real,
         ];
       },
     };

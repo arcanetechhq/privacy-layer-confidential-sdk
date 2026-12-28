@@ -56,6 +56,7 @@ export async function createStellarSharedAccounts(
       walletPublicKey: config.member.address,
     }),
     registryContract: network.registryContract,
+    networkPassphrase: network.networkPassphrase,
     exchange: createSharedAccountExchange({ origin: config.exchangeOrigin }),
     relay: config.relay,
     prover: await createStellarSharedAccountProver(),

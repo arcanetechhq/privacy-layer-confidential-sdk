@@ -1,4 +1,4 @@
-import { Keypair } from '@stellar/stellar-sdk';
+import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { buildBabyjub } from 'circomlibjs';
 import { sharedAccount as core } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type {
@@ -54,6 +54,7 @@ const prove: SharedAccountProver['prove'] = async ({ expected, witness }) => {
 
 /** Somebody with a wallet and a device. A registered person has a private address. */
 export class Person {
+  readonly wallet = Keypair.random();
   readonly address: string;
   readonly secret = core.randomScalar();
   stored = new Map<string, string>();
@@ -63,7 +64,7 @@ export class Person {
     readonly network: Network,
     readonly name: string,
   ) {
-    this.address = Keypair.random().publicKey();
+    this.address = this.wallet.publicKey();
   }
 
   config(): SharedAccountsConfig {
@@ -77,6 +78,7 @@ export class Person {
         lookup: async (address) => network.registry.get(address),
       },
       registryContract: REGISTRY,
+      networkPassphrase: Networks.TESTNET,
       exchange: network.exchange(),
       relay: {
         submit: async (submission) => network.submit(submission),

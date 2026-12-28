@@ -24,6 +24,7 @@ This package provides:
 - `invoicePaymentBindingMessage()` builds the invoice-id, passage-id, and private-address message that a payer signs
 - `deriveKytPassageId()` recomputes the passage id from a pool owner, public signals, and optional ciphertext
 - `createStellarSharedAccounts()` holds accounts that belong to several people: M of N members approve every operation
+- `@arcanetech/privacy-sdk-stellar/exit` withdraws the money of a shared account without any service, also as a ready page: `exit/page.html`
 - `getTransactionDetails()` returns confirmation status plus pool owner, public signals, ciphertext, and output commitments when the transaction invoked the pool
 
 ## Browser Example

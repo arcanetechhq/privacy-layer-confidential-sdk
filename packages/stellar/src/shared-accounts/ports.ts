@@ -75,6 +75,7 @@ export type SharedAccountsConfig = {
   };
   pool: SharedAccountPool;
   registryContract: string;
+  networkPassphrase: string;
   exchange: SharedAccountExchange;
   relay: SharedAccountRelay;
   prover: SharedAccountProver;
