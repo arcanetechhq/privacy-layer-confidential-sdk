@@ -64,13 +64,13 @@ describe('the wallet of a member', { timeout: PATIENCE }, () => {
     const text = [
       'Arcane multisig',
       'Action: Approve a private payment',
-      'Amount: 1200.5 USDC',
-      'Fee: 0 USDC',
+      'Amount: 1200.5 USDC (12005000000 smallest units)',
+      'Fee: 0 USDC (0 smallest units)',
       `Asset: ${USDC}`,
       `Recipient: ${shop}`,
       `Account: ${address}`,
       `Request: ${requestId}`,
-      `Valid until: ${new Date(expiresAt).toISOString()}`,
+      `Applications accept it until: ${new Date(expiresAt).toISOString()}`,
       `Network: ${TESTNET}`,
     ].join('\n');
     expect(ann.shown).toEqual([text]);
@@ -90,7 +90,7 @@ describe('the wallet of a member', { timeout: PATIENCE }, () => {
     expect(lastText(ann)).toEqual(
       expect.arrayContaining([
         'Action: Approve a public withdrawal',
-        'Amount: 70 (smallest units)',
+        'Amount: 70 smallest units',
         `Asset: ${EURC}`,
         `Recipient: ${recipient}`,
       ]),

@@ -50,6 +50,9 @@ describe('a busy account', { timeout: PATIENCE }, () => {
     await bobApp.sync();
     expect(feed()).toBe(before);
     expect(before).toBeLessThan(8);
+    const sizes = [...network.feeds.values()].flat().map(({ length }) => length);
+    // The exchange takes 262 144 bytes.
+    expect(Math.max(...sizes)).toBeLessThan(131_072);
     network.forget();
     const later = await bob.start();
     const [account] = await later.sync();
@@ -73,22 +76,22 @@ describe('a busy account', { timeout: PATIENCE }, () => {
 
 describe('a downloaded copy', { timeout: PATIENCE }, () => {
   it('is called old after an operation or a payment, and never before', async () => {
-    const needsNewCopy = async () => {
+    const oldCopy = async () => {
       const [account] = await annApp.sync();
-      return account!.needsNewCopy;
+      return account!.oldCopy;
     };
     network.pay(address, 100n);
-    expect(await needsNewCopy()).toBe(false);
+    expect(await oldCopy()).toBeUndefined();
     await annApp.exportCopy(id, PASSWORD);
-    expect(await needsNewCopy()).toBe(false);
+    expect(await oldCopy()).toBeUndefined();
     network.pay(address, 5n);
-    expect(await needsNewCopy()).toBe(true);
+    expect(await oldCopy()).toBe('lacks_money');
     const old = await readExitCopy(await annApp.exportCopy(id, PASSWORD), PASSWORD);
-    expect(await needsNewCopy()).toBe(false);
+    expect(await oldCopy()).toBeUndefined();
     const requestId = await pay();
     await bobApp.approve(id, requestId);
     await bobApp.send(id, requestId);
-    expect(await needsNewCopy()).toBe(true);
+    expect(await oldCopy()).toBe('useless');
     expect(network.spent.has(BigInt(`0x${old.recordNullifier}`))).toBe(true);
   });
 });

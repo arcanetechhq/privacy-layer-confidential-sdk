@@ -1,3 +1,4 @@
+import { StrKey } from '@stellar/stellar-sdk';
 import { core } from './core.js';
 import type { PublishedPayment, SharedMessage } from './messages.js';
 import { isReceipt } from './receipts.js';
@@ -9,8 +10,11 @@ const areNumbers = (value: unknown, length?: number): boolean =>
   Array.isArray(value) &&
   value.every((item) => isNumber(item)) &&
   (length === undefined || value.length === length);
-const areTexts = (value: unknown): boolean =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string');
+const areWallets = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every(
+    (item) => typeof item === 'string' && StrKey.isValidEd25519PublicKey(item),
+  );
 const isSignature = (value: { pub?: unknown; R8?: unknown; S?: unknown }): boolean =>
   areNumbers(value.pub, 2) && areNumbers(value.R8, 2) && isNumber(value.S);
 
@@ -33,7 +37,7 @@ function isChange(message: Of<'change'>): boolean {
   core.readTeam(core.publicTeam(newTeam));
   return (
     isRequest(message) &&
-    areTexts(message.members) &&
+    areWallets(message.members) &&
     message.members.length === newTeam.pubs.length &&
     message.sealed.every(
       ({ to, secrets }) => areNumbers(to, 2) && typeof secrets === 'string',
@@ -59,11 +63,16 @@ const isPayment = ({ note, receipt }: PublishedPayment): boolean =>
 
 type Checks = { [Kind in SharedMessage['kind']]: (message: Of<Kind>) => boolean };
 
+/** Shown in the wallet for a merge, so it can be nothing but an address. */
+const isAssetOrNothing = (asset: unknown): boolean =>
+  asset === undefined || (typeof asset === 'string' && StrKey.isValidContract(asset));
+
 const always = () => true;
 const namesRequest = ({ request }: { request: bigint }) => isNumber(request);
 
 const CHECKS: Checks = {
-  request: (message) => isRequest(message) && !message.request.newTeam,
+  request: (message) =>
+    isRequest(message) && !message.request.newTeam && isAssetOrNothing(message.asset),
   change: isChange,
   approval: (message) => namesRequest(message) && isSignature(message.signature),
   confirmation: (message) =>

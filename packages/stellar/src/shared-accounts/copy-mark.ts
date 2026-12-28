@@ -8,3 +8,16 @@ export function copyMark({ account }: Book, { record, money }: AccountState): st
   const used = record === undefined ? '' : fieldHex(core.recordOf(account, record));
   return [used, ...places].join(',');
 }
+
+/** What is wrong with the last copy made on this device. */
+export type OldCopy = 'useless' | 'lacks_money';
+
+/** An operation replaces the record of the team, and the pool refuses every older copy. A payment only adds money. */
+export function oldCopy(book: Book, state: AccountState): OldCopy | undefined {
+  const { copied } = book;
+  const mark = copyMark(book, state);
+  if (copied === undefined || copied === mark) {
+    return undefined;
+  }
+  return copied.split(',')[0] === mark.split(',')[0] ? 'lacks_money' : 'useless';
+}

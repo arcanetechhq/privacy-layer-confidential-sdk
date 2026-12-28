@@ -77,6 +77,7 @@ export { SharedAccountError } from './shared-accounts/errors.js';
 export { SharedAccountExchangeError } from './shared-accounts/exchange.js';
 export type { SharedAccountsService } from './shared-accounts/service.js';
 export type { NewAccountIntent } from './shared-accounts/creation.js';
+export type { OldCopy as SharedAccountOldCopy } from './shared-accounts/copy-mark.js';
 export type { PaymentIntent, RequestSummary } from './shared-accounts/requests.js';
 export type { Receipt as SharedAccountReceipt } from './shared-accounts/receipts.js';
 export type { TeamChangeIntent } from './shared-accounts/team-change.js';

@@ -1,6 +1,6 @@
 import type { Book, BookStatus, Runtime, TeamEntry } from './book.js';
 import { isClosed } from './closing.js';
-import { copyMark } from './copy-mark.js';
+import { oldCopy, type OldCopy } from './copy-mark.js';
 import { namer } from './namer.js';
 import { viewId } from './book.js';
 import { peopleOf, teamName } from './names.js';
@@ -86,8 +86,8 @@ export type SharedAccountView = {
   isClosed: boolean;
   /** False while the pool shows an operation this device has not seen. Then nothing can be signed. */
   isUpToDate: boolean;
-  /** A copy was made with `exportCopy()` on this device, and the account was used since. Such a copy is of no use. */
-  needsNewCopy: boolean;
+  /** What is wrong with the last copy of `exportCopy()` on this device: an operation made it `useless`, or it `lacks_money` that came later. */
+  oldCopy: OldCopy | undefined;
   team: SharedAccountTeam | undefined;
   balances: SharedAccountBalance[];
   /** Payments that can never be spent, because their sender made them wrong. */
@@ -230,7 +230,7 @@ export function viewAccount(
     isMember: state.now !== undefined,
     isClosed: isClosed(book),
     isUpToDate: known.isUpToDate,
-    needsNewCopy: book.copied !== undefined && book.copied !== copyMark(book, state),
+    oldCopy: oldCopy(book, state),
     team: viewTeam(runtime, book, state.now),
     balances: state.now ? balances(state) : [],
     unreadablePayments: book.unreadable.length,

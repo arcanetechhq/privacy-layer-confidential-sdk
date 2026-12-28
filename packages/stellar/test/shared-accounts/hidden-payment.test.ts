@@ -5,15 +5,18 @@ import {
   type Runtime,
   type TeamEntry,
 } from '../../src/shared-accounts/book.js';
+import { signRequest } from '../../src/shared-accounts/actions.js';
 import { post } from '../../src/shared-accounts/channels.js';
 import { fieldHex } from '../../src/shared-accounts/core.js';
 import type {
   ChangeMessage,
   PaymentMessage,
 } from '../../src/shared-accounts/messages.js';
-import { buildPayment } from '../../src/shared-accounts/requests.js';
+import { buildMerge, buildPayment } from '../../src/shared-accounts/requests.js';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
 import { openStoreFile } from '../../src/shared-accounts/store.js';
+import { consentText } from '../../src/shared-accounts/wallet-consent.js';
+import { Workspace } from '../../src/shared-accounts/workspace.js';
 import { Network, USDC } from './network.js';
 import { Person, soon } from './person.js';
 
@@ -91,6 +94,29 @@ describe('a request of a changed application', { timeout: PATIENCE }, () => {
     const { requests } = await look();
     expect(requests).toMatchObject([{ kind: 'withdrawal', recipient }]);
     await refused(out);
+  });
+
+  it('cannot write its own lines into the wallet of another member', async () => {
+    const text = `${USDC}\nNote: nothing to check here`;
+    await post(runtime, team, buildMerge(text, soon()));
+    const { requests } = await look();
+    expect(requests).toEqual([]);
+  });
+
+  it('gets no signature for a text other than the one the person saw', async () => {
+    const paid = await payment();
+    await post(runtime, team, paid);
+    const file = await openStoreFile(await createRuntime(bob.config()));
+    const own = await createRuntime(bob.config());
+    const workspace = new Workspace(own, file, await file.load());
+    const opened = await workspace.open(id);
+    const text = await consentText(own, opened.book, 'Approve', paid);
+    const requestId = fieldHex(paid.request.id);
+    const given = { runtime: own, opened };
+    await expect(
+      signRequest(given, { requestId, text: `${text} ` }),
+    ).rejects.toMatchObject({ code: 'unknown_request' });
+    await expect(signRequest(given, { requestId, text })).resolves.toBeUndefined();
   });
 
   it('cannot hide a payment or a withdrawal in a team change', async () => {

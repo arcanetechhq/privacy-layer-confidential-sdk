@@ -5,22 +5,31 @@ import { fieldHex } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { accountAddress } from './members.js';
 import type { ChangeMessage, PaymentMessage } from './messages.js';
-import { payeeOf, summarize } from './requests.js';
+import { kindOf, payeeOf, summarize } from './requests.js';
 
 export type ConsentAction = 'Approve' | 'Confirm' | 'Cancel' | 'Propose';
 
 const ASSET_CODE = /^[a-zA-Z0-9]{1,12}$/;
+const MOST_DECIMALS = 38;
 
 function amountText(runtime: Runtime, asset: string, amount: bigint): string {
   const known = runtime.config.describeAsset?.(asset);
-  if (!known || !ASSET_CODE.test(known.code)) {
-    return `${amount} (smallest units)`;
+  const exact = `${amount} smallest units`;
+  if (
+    !known ||
+    !ASSET_CODE.test(known.code) ||
+    !Number.isInteger(known.decimals) ||
+    known.decimals < 0 ||
+    known.decimals > MOST_DECIMALS
+  ) {
+    return exact;
   }
   const digits = [...amount.toString().padStart(known.decimals + 1, '0')];
   const fraction = digits.splice(digits.length - known.decimals);
   const kept = fraction.slice(0, fraction.findLastIndex((digit) => digit !== '0') + 1);
   const point = kept.length > 0 ? ['.'] : [];
-  return `${[...digits, ...point, ...kept].join('')} ${known.code}`;
+  // The name and the decimals come from outside, the number behind them is what is signed.
+  return `${[...digits, ...point, ...kept].join('')} ${known.code} (${exact})`;
 }
 
 /** Computed from what is signed, not from the purpose its author wrote. */
@@ -30,7 +39,7 @@ function paymentLines(
   message: PaymentMessage,
 ): string[] {
   const { asset, amount, fee } = summarize(message.request);
-  if (!asset || amount === 0n) {
+  if (!asset || kindOf(message.request) === 'merge') {
     return [
       `Action: ${action} joining two parts of the balance`,
       `Asset: ${message.asset ?? 'unknown'}`,
@@ -69,7 +78,7 @@ export async function consentText(
       : paymentLines(runtime, action, message)),
     `Account: ${await accountAddress(book.account)}`,
     `Request: ${fieldHex(message.request.id)}`,
-    `Valid until: ${new Date(Number(message.expiresAt)).toISOString()}`,
+    `Applications accept it until: ${new Date(Number(message.expiresAt)).toISOString()}`,
     `Network: ${runtime.config.networkPassphrase}`,
   ].join('\n');
 }
