@@ -153,7 +153,7 @@ const changeId = await accounts.changeTeam(account.id, {
 2. The present team calls `approve()`.
 3. Any present member calls `send()`.
 
-The address and the money stay. Those who leave no longer see new operations. They still see payments that come to the address, because the address does not change. They also keep the key of the ordinary Stellar address of the account: it cannot spend the private balance, but it can take money that somebody sends there with an ordinary Stellar payment. Tell people to fund the account only with private payments. If this matters to a team, it opens a new account and moves the balance to it.
+The address and the money stay. Those who leave no longer see new operations. They still see payments that come to the address, because the address does not change. They also keep the key of the ordinary Stellar address of the account: it cannot spend the private balance, but it can take money that somebody sends there with an ordinary Stellar payment. People who were invited and never joined know this key too, and after a withdrawal without Arcane everybody does. Tell people to fund the account only with private payments. If this matters to a team, it opens a new account and moves the balance to it.
 
 ## Pass a request without the exchange
 
