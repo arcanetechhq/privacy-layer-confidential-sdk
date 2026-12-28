@@ -117,7 +117,7 @@ const { txHash } = await accounts.send(account.id, requestId);
 
 ## Cancel and decline
 
-`cancel()` stops a request of the caller. `decline()` tells the others that the caller does not agree. When too few members are left to approve, the request gets the status `declined`. Applications neither sign nor send a cancelled or declined request.
+`cancel()` stops a request of the caller. `decline()` tells the others that the caller does not agree. When too few members are left to approve, the request gets the status `declined` and keeps it after a change of the team. Applications neither sign nor send a cancelled or declined request.
 
 <Warning>
   An approval cannot be taken back. A member with a changed application can still send a

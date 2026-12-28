@@ -243,6 +243,35 @@ describe('names and answers in a shared account', { timeout: PATIENCE }, () => {
     });
   });
 
+  it('keeps a declined request closed after the team changed', async () => {
+    const [ann, bob, eve, dan] = apps;
+    network.pay(address, 100n);
+    const declined = await pay(ann!, people[3]!.address, 10n);
+    const open = await pay(ann!, people[3]!.address, 20n);
+    await bob!.decline(id, declined);
+    await eve!.decline(id, declined);
+    await bob!.decline(id, open);
+    const change = await ann!.changeTeam(id, {
+      members: [0, 2, 3].map((place) => people[place]!.address),
+      threshold: 2,
+      expiresAt: soon(),
+    });
+    await dan!.sync();
+    await dan!.confirm(id, change);
+    await eve!.confirm(id, change);
+    await ann!.approve(id, change);
+    await eve!.approve(id, change);
+    await ann!.send(id, change);
+    for (const app of [ann!, eve!]) {
+      expect(await request(app, declined)).toMatchObject({
+        status: 'declined',
+        canApprove: false,
+      });
+      expect(await request(app, open)).toMatchObject({ status: 'open' });
+    }
+    expect(await request(dan!, declined)).toBeUndefined();
+  });
+
   it('lets a member who declined approve while the request is open', async () => {
     const [ann, bob, eve] = apps;
     network.pay(address, 100n);

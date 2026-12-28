@@ -12,6 +12,7 @@ import {
 } from './core.js';
 import { requestId, type ChangeMessage, type PaymentMessage } from './messages.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
+import { canBeApproved, goodApprovals, wasDeclined } from './voting.js';
 
 export type RequestStatus =
   /** `declined`: too few members are left to approve it. `closed`: the account was closed before. */
@@ -130,37 +131,6 @@ function addAnswers(book: Book, requests: Map<bigint, RequestState>): void {
   }
 }
 
-const checkedApprovals = new WeakMap<object, Map<bigint, boolean>>();
-
-function isGoodApproval(approval: sharedAccount.Signature, message: bigint): boolean {
-  const known = checkedApprovals.get(approval) ?? new Map<bigint, boolean>();
-  const good = known.get(message) ?? core.verifyFieldMessage(approval, message);
-  known.set(message, good);
-  checkedApprovals.set(approval, known);
-  return good;
-}
-
-/** Valid approvals of different members of the team in force. */
-function goodApprovals(
-  book: Book,
-  state: RequestState,
-  now: TeamEntry,
-): sharedAccount.Signature[] {
-  let message: bigint;
-  try {
-    message = core.approvalMessage(book.account, state.message.request, now.team);
-  } catch {
-    return [];
-  }
-  const good = new Map<string, sharedAccount.Signature>();
-  for (const approval of state.approvals) {
-    if (isGoodApproval(approval, message) && core.inTeam(now.team.pubs, approval.pub)) {
-      good.set(approval.pub.join(','), approval);
-    }
-  }
-  return [...good.values()];
-}
-
 function operationOf(
   book: Book,
   { message }: RequestState,
@@ -168,18 +138,6 @@ function operationOf(
   const mark = core.markOf(book.account, message.request.id);
   const place = core.SHARED_SIGNAL.payment;
   return book.operations.find(({ signals }) => signals[place] === mark);
-}
-
-/** Somebody who declined and approved later counts as approving. */
-function canBeApproved({ team, approvals, declinedBy }: RequestState): boolean {
-  if (!team) {
-    return true;
-  }
-  const signers = approvals.map(({ pub }) => pub);
-  const left = team.team.pubs.filter(
-    (pub) => core.inTeam(signers, pub) || !core.inTeam(declinedBy, pub),
-  );
-  return BigInt(left.length) >= team.team.threshold;
 }
 
 function statusOf(
@@ -208,7 +166,7 @@ function statusOf(
   if (outdated) {
     return 'outdated';
   }
-  return canBeApproved(request) ? 'open' : 'declined';
+  return canBeApproved(request) && !wasDeclined(book, request) ? 'open' : 'declined';
 }
 
 export function readState(runtime: Runtime, book: Book): AccountState {
