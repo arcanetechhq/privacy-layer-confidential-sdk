@@ -155,6 +155,40 @@ const changeId = await accounts.changeTeam(account.id, {
 
 The address and the money stay. Those who leave no longer see new operations. They still see payments that come to the address, because the address does not change.
 
+## Pass a request without the exchange
+
+When the exchange is down or full, the members can hand requests, approvals, confirmations, and invitations to each other. The work of the team does not stop.
+
+`isUnsent` of a request is true when the exchange has not taken something the caller said about it. `accounts.isExchangeReachable` is false when the exchange did not answer the last time.
+
+```tsx
+const text = await accounts.exportRequest(account.id, requestId);
+```
+
+The text has the request and all answers the caller knows. It has the invitations too when the request brings new members. Put it into a file, or into the fragment of a link:
+
+```tsx
+const link = `${window.location.origin}/shared/open#${text}`;
+```
+
+The other member opens it, checks the request as usual, and approves it:
+
+```tsx
+const { accountId, requestId } = await accounts.openFile(text);
+```
+
+- Only members of the account can read the text. For anybody else `openFile()` throws `not_for_you`.
+- Opening approves nothing. The SDK checks the messages in the same way as messages from the exchange.
+- Each member passes their approval on the same way: call `exportRequest()` again after `approve()`.
+- `exportInvitation()` makes the text that lets the members find a new account. `unsentInvitations` tells when it is needed.
+- The SDK sends the rest to the exchange itself at a later `sync()`.
+
+<Warning>
+  Put the text after `#` and never into the path or the query: browsers do not send the
+  fragment to a server. Remove it from the address bar as soon as the page has read it.
+  Use a file when the text is longer than about 4,000 characters.
+</Warning>
+
 ## Merge
 
 One payment spends at most two parts of a balance. `balances[].spendableAtOnce` is the most one request can spend, fee included. For more, join two parts first. `send()` throws `merge_first` when a payment needs more than two parts.
@@ -206,7 +240,8 @@ After the member has read the warnings, call `approve()` with `{ warningsRead: t
 | `account_closed`        | Withdraw the rest without the services, then create a new account                    |
 | `payee_changed`         | The recipient's private address is not the one in the request. Prepare a new request |
 | `fee_changed`           | Prepare a new request                                                                |
-| `channel_full`          | The members left too many messages today. Try again tomorrow                         |
+| `bad_file`              | The text is damaged or not from a shared account. Ask for it again                   |
+| `not_for_you`           | Open it with the wallet of a member                                                  |
 | `member_not_registered` | Ask the member to register a private address                                         |
 
 ## Keep a copy
@@ -219,9 +254,16 @@ const copy = await accounts.exportCopy(account.id, password);
 
 <Warning>
   Whoever has the copy and its password sees the account. Nobody can restore a lost
-  password. Keep the password apart from the file, and export the copy again after each
-  operation: an older copy no longer works. `oldCopy` tells when to remind the member.
+  password. Keep the password apart from the file.
 </Warning>
+
+An older copy keeps working while public nodes remember what happened after it, usually about a week. The page below finds the later operations and payments itself. Export the copy again from time to time, and always after a team change. `oldCopy` tells when to remind the member:
+
+| `oldCopy`     | What it means                                                                         |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `useless`     | The team was changed. The copy opens nothing any more                                 |
+| `behind`      | The account was used. The copy works only while public nodes remember the operations  |
+| `lacks_money` | Payments came later. The copy works, and nodes add these payments while they remember |
 
 ## Withdraw without any service
 
@@ -277,11 +319,13 @@ import {
   prepareExit,
   readExitCopy,
   readExitRequest,
+  refreshCopy,
   signExit,
 } from '@arcanetech/privacy-sdk-stellar/exit';
 
-const copy = await readExitCopy(copyText, password);
-const network = new ExitNetwork(rpcUrl, copy.networkPassphrase);
+const saved = await readExitCopy(copyText, password);
+const network = new ExitNetwork(rpcUrl, saved.networkPassphrase);
+const { copy, mayLackMoney } = await refreshCopy(saved, network);
 const { parts } = await network.checkCopy(copy);
 const request = prepareExit({
   copy,
@@ -299,6 +343,7 @@ await network.submit(joinExits([signed, fromVera]), {
 });
 ```
 
+- `refreshCopy()` brings an older copy up to date. It throws `team_changed` when the copy belongs to a former team, and `copy_too_old` when the node no longer remembers enough. Say it when `mayLackMoney` is true: another node may know the rest.
 - Show `readExitDetails(request)` before each signature. It reads the amount and the destination from what is signed.
 - Show the warnings of `network.checkDestination()`. Money sent to a wrong address is lost.
 - Pass requests only between members. A request contains the secrets of the account.

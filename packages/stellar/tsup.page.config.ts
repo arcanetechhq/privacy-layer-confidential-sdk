@@ -1,6 +1,43 @@
 import { createHash } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { defineConfig } from 'tsup';
+import { createRequire } from 'node:module';
+import { defineConfig, type Options } from 'tsup';
+
+const ONLY_NEEDED = `
+export { default as buildBabyjub } from 'circomlibjs/src/babyjub.js';
+export { default as buildMimc7 } from 'circomlibjs/src/mimc7.js';
+export { buildPoseidon } from 'circomlibjs/src/poseidon_wasm.js';
+`;
+
+/** The page needs three functions of `circomlibjs`, and its main file brings a whole Ethereum client. */
+const browserOnly: NonNullable<Options['esbuildPlugins']>[number] = {
+  name: 'browser-only',
+  setup(build) {
+    build.onResolve({ filter: /^circomlibjs$/ }, ({ resolveDir }) => ({
+      path: 'circomlibjs',
+      namespace: 'only-needed',
+      pluginData: resolveDir,
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'only-needed' }, ({ pluginData }) => ({
+      contents: ONLY_NEEDED,
+      resolveDir: pluginData as string,
+    }));
+    build.onResolve({ filter: /^circomlibjs\/src\// }, ({ path, resolveDir }) => ({
+      path: createRequire(`${resolveDir}/`)
+        .resolve('circomlibjs')
+        .replace(/circomlibjs\/.*$/u, path),
+    }));
+    // Named by code for Node.js that the page never reaches.
+    build.onResolve(
+      { filter: /^(?:fs|path|os|crypto|readline|constants)$/ },
+      ({ path }) => ({
+        path,
+        namespace: 'absent',
+      }),
+    );
+    build.onLoad({ filter: /.*/, namespace: 'absent' }, () => ({ contents: '' }));
+  },
+};
 
 /** One file that works without a site: the code is inside, and the browser refuses any other. */
 async function writeExitPage(): Promise<void> {
@@ -24,5 +61,6 @@ export default defineConfig({
   platform: 'browser',
   noExternal: [/.*/u],
   define: { global: 'globalThis' },
+  esbuildPlugins: [browserOnly],
   onSuccess: writeExitPage,
 });

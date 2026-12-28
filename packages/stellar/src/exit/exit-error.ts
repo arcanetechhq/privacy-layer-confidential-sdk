@@ -3,6 +3,10 @@ export class ExitError extends Error {
   constructor(
     readonly code:
       | 'bad_copy'
+      /** This copy is for a former team. */
+      | 'team_changed'
+      /** The node no longer keeps what happened after the copy was made. */
+      | 'copy_too_old'
       | 'weak_password'
       | 'wrong_password'
       | 'bad_request'

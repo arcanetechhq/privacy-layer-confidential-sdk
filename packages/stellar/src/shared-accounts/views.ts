@@ -7,6 +7,7 @@ import { peopleOf, teamName } from './names.js';
 import { contractFromPair, fieldHex, samePoint, type Pair } from './core.js';
 import { withReceipt, type Receipt } from './receipts.js';
 import { largest, total } from './note-choice.js';
+import { canPackInvitation, subjectOf } from './passing.js';
 import { kindOf, payeeOf, summarize, type RequestSummary } from './requests.js';
 import type { AccountState, RequestState, RequestStatus } from './state.js';
 
@@ -49,6 +50,8 @@ export type SharedAccountRequest = {
   canConfirm: boolean;
   canApprove: boolean;
   canSend: boolean;
+  /** Something this person said about the request has not reached the exchange. `exportRequest()` passes it on. */
+  isUnsent: boolean;
   /** Only for a request with the status `done`, and only when a member saw it in time. */
   receipt?: Receipt;
 };
@@ -86,12 +89,16 @@ export type SharedAccountView = {
   isClosed: boolean;
   /** False while the pool shows an operation this device has not seen. Then nothing can be signed. */
   isUpToDate: boolean;
-  /** What is wrong with the last copy of `exportCopy()` on this device: an operation made it `useless`, or it `lacks_money` that came later. */
+  /** What is wrong with the last copy of `exportCopy()` on this device: a team change made it `useless`, it is `behind` an operation, or it `lacks_money` that came later. */
   oldCopy: OldCopy | undefined;
   team: SharedAccountTeam | undefined;
   balances: SharedAccountBalance[];
   /** Payments that can never be spent, because their sender made them wrong. */
   unreadablePayments: number;
+  /** Members this person has invited, but the exchange has not taken the invitations. */
+  unsentInvitations: number;
+  /** `exportInvitation()` can make a file for the other members. */
+  canExportInvitation: boolean;
   requests: SharedAccountRequest[];
   /** Payments to the account, in the order of the pool. */
   deposits: SharedAccountDeposit[];
@@ -186,6 +193,10 @@ function viewRequest(
     confirmedBy: names(request.confirmations.map(({ pub }) => pub)),
     declinedBy: names(request.declinedBy),
     ...actionsOf(runtime, book, state, request),
+    isUnsent: book.items.some(
+      (item) =>
+        item.ahead === 'unsent' && subjectOf(item.message) === message.request.id,
+    ),
     ...(request.operation ? withReceipt(book, request.operation.at) : {}),
   };
 }
@@ -234,6 +245,8 @@ export function viewAccount(
     team: viewTeam(runtime, book, state.now),
     balances: state.now ? balances(state) : [],
     unreadablePayments: book.unreadable.length,
+    unsentInvitations: book.invites.length,
+    canExportInvitation: canPackInvitation(book, state.now),
     requests: [...state.requests.values()].map((request) =>
       viewRequest(runtime, book, state, request),
     ),

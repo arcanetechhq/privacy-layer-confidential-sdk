@@ -1,26 +1,20 @@
-import { Buffer } from 'buffer';
-import {
-  operationKey,
-  type Book,
-  type Item,
-  type Runtime,
-  type TeamEntry,
-} from './book.js';
-import { core, samePoint, type OpenTeam } from './core.js';
-import { SharedAccountError } from './errors.js';
+import type { Book, Item, Runtime, TeamEntry } from './book.js';
+import type { OpenTeam } from './core.js';
 import { readAll, SharedAccountExchangeError } from './exchange.js';
+import { takeMessage } from './intake.js';
 import {
   openMessage,
-  sealMessage,
-  type ChangeMessage,
-  type PublishedPayment,
+  readSigned,
+  sealSigned,
+  signMessage,
   type SharedMessage,
+  type Signed,
 } from './messages.js';
-import { channelSeed, openChannel, openSealed, type Channel } from './secrets.js';
+import { channelSeed, openChannel, type Channel } from './secrets.js';
 
 const channels = new WeakMap<OpenTeam, Promise<Channel>>();
 
-function channelOf(team: OpenTeam): Promise<Channel> {
+export function channelOf(team: OpenTeam): Promise<Channel> {
   const known = channels.get(team);
   if (known) {
     return known;
@@ -30,97 +24,69 @@ function channelOf(team: OpenTeam): Promise<Channel> {
   return opened;
 }
 
-export async function post(
-  runtime: Runtime,
-  entry: TeamEntry,
-  message: SharedMessage,
-): Promise<void> {
-  const channel = await channelOf(entry.team);
-  const sealed = await sealMessage(channel, runtime.secret, message);
+/** `refused`: this very message will never be taken, others may be. `closed`: nothing is taken now. */
+type Outcome = 'taken' | 'refused' | 'closed';
+const REFUSED_FOREVER = new Set([400, 413]);
+
+/** The exchange may be full or down. That stops nobody: the message stays here and can go as a file. */
+export async function whenOpen(work: () => Promise<void>): Promise<Outcome> {
   try {
-    await runtime.config.exchange.append(channel, sealed);
+    await work();
+    return 'taken';
   } catch (error) {
-    if (error instanceof SharedAccountExchangeError && error.reason === 'feed_full') {
-      throw new SharedAccountError(
-        'channel_full',
-        'The team has left too many messages today. Try again tomorrow.',
-      );
+    if (error instanceof SharedAccountExchangeError) {
+      return REFUSED_FOREVER.has(error.httpStatus) ? 'refused' : 'closed';
     }
     throw error;
   }
 }
 
-/** Secrets of a proposed team, if this person stays in it. They must fit the public form everybody sees. */
-async function openProposedTeam(
+async function append(
   runtime: Runtime,
-  change: ChangeMessage,
-): Promise<OpenTeam | undefined> {
-  const proposed = change.request.newTeam;
-  const mine = change.sealed.find(({ to }) => samePoint(to, runtime.me));
-  if (!proposed || !mine) {
-    return undefined;
-  }
-  const text = await openSealed(
-    runtime.config.prover.sharedKey,
-    runtime.secret,
-    Buffer.from(mine.secrets, 'base64'),
-  );
-  if (text === undefined) {
-    return undefined;
-  }
-  const secrets = core.fromMessage<{ epochSecret: bigint; viewSk: bigint }>(text);
-  const team = core.readTeam({
-    ...proposed,
-    epochSecret: secrets.epochSecret,
-    viewSk: secrets.viewSk,
-  });
-  return core.inTeam(team.pubs, runtime.me) ? (team as OpenTeam) : undefined;
+  channel: Channel,
+  signed: Signed,
+): Promise<Outcome> {
+  const sealed = await sealSigned(channel, signed);
+  return whenOpen(() => runtime.config.exchange.append(channel, sealed));
 }
 
-export function addTeam(book: Book, entry: Omit<TeamEntry, 'after'>): void {
-  const known = book.teams.some(({ team }) => team.hash === entry.team.hash);
-  if (!known && entry.members.length === entry.team.pubs.length) {
-    book.teams.push({ ...entry, after: 0 });
-  }
-}
-
-async function takeChange(
+/** Says something to one team. The own device knows it at once, the others when the exchange or a file brings it. */
+export async function post(
   runtime: Runtime,
   book: Book,
-  change: ChangeMessage,
+  entry: TeamEntry,
+  message: SharedMessage,
 ): Promise<void> {
-  try {
-    const team = await openProposedTeam(runtime, change);
-    if (team) {
-      addTeam(book, { team, members: change.members });
-    }
-  } catch {
-    // The secrets do not fit the team. This person will not confirm the change, so nobody can use it.
+  const channel = await channelOf(entry.team);
+  const signed = await signMessage(channel, runtime.secret, message);
+  const read = await readSigned(channel, signed);
+  const item = read
+    ? await takeMessage(runtime, book, entry, { read, ahead: 'unsent' })
+    : undefined;
+  const outcome = await append(runtime, channel, signed);
+  if (item && outcome === 'taken') {
+    item.ahead = 'told';
   }
 }
 
-const placeOf = ({ note }: PublishedPayment): string => `${note.index},${note.leaf}`;
+const isUnsent = ({ ahead, signed }: Item): boolean =>
+  ahead === 'unsent' && signed !== undefined;
 
-/** The same operation or payment is often reported by several members. */
-function isRepeated(book: Book, team: bigint, message: SharedMessage): boolean {
-  const known = itemsOf(book, team).map((item) => item.message);
-  if (message.kind === 'operation') {
-    const key = operationKey(message.operation);
-    return known.some(
-      (other) => other.kind === 'operation' && operationKey(other.operation) === key,
-    );
+/** Tries again what the exchange has not taken, in the same order. */
+export async function sendAgain(runtime: Runtime, book: Book): Promise<void> {
+  for (const item of book.items.filter((known) => isUnsent(known))) {
+    const entry = book.teams.find(({ team }) => team.hash === item.team);
+    if (!entry || !item.signed) {
+      continue;
+    }
+    const outcome = await append(runtime, await channelOf(entry.team), item.signed);
+    if (outcome === 'closed') {
+      return;
+    }
+    if (outcome === 'taken') {
+      item.ahead = 'told';
+    }
   }
-  if (message.kind !== 'payments') {
-    return false;
-  }
-  const told = new Set(
-    known.flatMap((other) =>
-      other.kind === 'payments'
-        ? other.payments.map((payment) => placeOf(payment))
-        : [],
-    ),
-  );
-  return message.payments.every((payment) => told.has(placeOf(payment)));
 }
 
 async function readChannel(
@@ -129,22 +95,16 @@ async function readChannel(
   entry: TeamEntry,
 ): Promise<void> {
   const channel = await channelOf(entry.team);
-  const { hash, pubs } = entry.team;
   entry.after = await readAll(
     (after) => runtime.config.exchange.read(channel, after),
     entry.after,
-    async ({ body }) => {
+    async ({ seq, body }) => {
       const read = await openMessage(channel, body);
-      if (!read || !core.inTeam(pubs, read.from)) {
-        return;
+      if (read) {
+        await takeMessage(runtime, book, entry, { read });
       }
-      const { message, from } = read;
-      if (message.kind === 'change') {
-        await takeChange(runtime, book, message);
-      }
-      if (message.kind !== 'join' && !isRepeated(book, hash, message)) {
-        book.items.push({ team: hash, from, message });
-      }
+      // At once: a page that fails later must not bring the same messages again.
+      entry.after = seq;
     },
   );
 }
@@ -155,6 +115,3 @@ export async function readChannels(runtime: Runtime, book: Book): Promise<void> 
     await readChannel(runtime, book, entry);
   }
 }
-
-export const itemsOf = (book: Book, team: bigint): Item[] =>
-  book.items.filter((item) => item.team === team);

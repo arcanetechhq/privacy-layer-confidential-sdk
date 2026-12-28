@@ -13,6 +13,7 @@ import { fieldHex } from './core.js';
 import { newAccount, finishCreation, type NewAccountIntent } from './creation.js';
 import { exportCopy } from './export-copy.js';
 import type { PaymentMessage } from './messages.js';
+import { packInvitation, packRequest, type OpenedFile } from './passing.js';
 import type { SharedAccountsConfig } from './ports.js';
 import { buildMerge, buildPayment, type PaymentIntent } from './requests.js';
 import { readState } from './state.js';
@@ -61,7 +62,7 @@ export class SharedAccountsService {
       const book = this.workspace.book(accountId);
       const { now } = readState(this.runtime, book);
       if (status === 'added' && now) {
-        await post(this.runtime, now, { kind: 'opened' });
+        await post(this.runtime, book, now, { kind: 'opened' });
       }
       book.status = status;
     });
@@ -80,8 +81,8 @@ export class SharedAccountsService {
 
   /** The name everybody sees. */
   rename(accountId: string, name: string): Promise<void> {
-    return this.change(accountId, async ({ state }) => {
-      await post(this.runtime, teamInForce(state), { kind: 'rename', name });
+    return this.change(accountId, async ({ book, state }) => {
+      await post(this.runtime, book, teamInForce(state), { kind: 'rename', name });
     });
   }
 
@@ -167,6 +168,36 @@ export class SharedAccountsService {
     );
   }
 
+  /**
+   * Text with one request and the answers to it, for a file or a link when the exchange does not work.
+   * Only members can read it. New members get their invitation in it too.
+   */
+  exportRequest(accountId: string, requestId: string): Promise<string> {
+    return this.workspace.inTurn(async () => {
+      const { book, state } = await this.workspace.open(accountId);
+      findRequest(state, requestId);
+      return packRequest(this.runtime, book, requestId);
+    });
+  }
+
+  /** Text that lets the other members of the team in force find the account without the exchange. */
+  exportInvitation(accountId: string): Promise<string> {
+    return this.workspace.inTurn(async () => {
+      const { book, state } = await this.workspace.open(accountId);
+      return packInvitation(this.runtime, book, teamInForce(state));
+    });
+  }
+
+  /** Reads what `exportRequest()` or `exportInvitation()` of another member made. Nothing is approved by it. */
+  openFile(text: string): Promise<OpenedFile> {
+    return this.workspace.inTurn(() => this.workspace.openFile(text));
+  }
+
+  /** False when the exchange did not answer the last time. The pool is read all the same. */
+  get isExchangeReachable(): boolean {
+    return this.workspace.isExchangeReachable;
+  }
+
   /** Does one thing with the newest state and reads the result back. */
   private change(
     accountId: string,
@@ -195,7 +226,7 @@ export class SharedAccountsService {
       await askWallet(runtime, text);
       const { state, book: known } = await workspace.open(accountId);
       requireNotClosed(known);
-      await post(runtime, teamInForce(state), message);
+      await post(runtime, known, teamInForce(state), message);
       const opened = await workspace.open(accountId);
       await signRequest({ runtime, opened }, { requestId, text });
       await workspace.open(accountId);
@@ -208,9 +239,9 @@ export class SharedAccountsService {
     requestId: string,
     kind: 'decline' | 'cancel',
   ): Promise<void> {
-    const work = async ({ state }: Opened) => {
+    const work = async ({ book, state }: Opened) => {
       const { message } = findRequest(state, requestId);
-      await post(this.runtime, teamInForce(state), {
+      await post(this.runtime, book, teamInForce(state), {
         kind,
         request: message.request.id,
       });

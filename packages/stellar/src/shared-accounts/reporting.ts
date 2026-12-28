@@ -1,5 +1,6 @@
 import { operationKey, type Book, type Runtime, type TeamEntry } from './book.js';
-import { itemsOf, post } from './channels.js';
+import { post } from './channels.js';
+import { itemsOf } from './intake.js';
 import { withReceipt } from './receipts.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
 import type { AccountState } from './state.js';
@@ -25,7 +26,7 @@ async function reportPayments(
     }));
   for (let from = 0; from < fresh.length; from += PAYMENTS_PER_MESSAGE) {
     const payments = fresh.slice(from, from + PAYMENTS_PER_MESSAGE);
-    await post(runtime, now, { kind: 'payments', payments });
+    await post(runtime, book, now, { kind: 'payments', payments });
   }
 }
 
@@ -52,7 +53,7 @@ export async function report(
           message.kind === 'operation' && operationKey(message.operation) === key,
       );
       if (!isKnown) {
-        await post(runtime, entry, {
+        await post(runtime, book, entry, {
           kind: 'operation',
           operation,
           ...withReceipt(book, operation.at),
@@ -83,7 +84,7 @@ export async function passConfirmations(
     }
     const isOpen = requests.get(message.request)?.status === 'open';
     if (isOpen && !here.has(message.confirmation.S)) {
-      await post(runtime, now, message);
+      await post(runtime, book, now, message);
       here.add(message.confirmation.S);
     }
   }

@@ -12,7 +12,8 @@ import {
   envelopeText,
   openMessage,
   requestId,
-  sealMessage,
+  sealSigned,
+  signMessage,
   type PaymentMessage,
   type WelcomeMessage,
 } from '../../src/shared-accounts/messages.js';
@@ -53,8 +54,8 @@ const payment = (over = {}) =>
     expiresAt: soon(),
     ...over,
   });
-const say = (message: Parameters<typeof post>[2]) =>
-  post(evil.runtime, evil.book.teams[0]!, message);
+const say = (message: Parameters<typeof post>[3]) =>
+  post(evil.runtime, evil.book, evil.book.teams[0]!, message);
 const idOf = (message: PaymentMessage) =>
   message.request.id.toString(16).padStart(64, '0');
 
@@ -233,7 +234,7 @@ describe('a member with a changed application', { timeout: PATIENCE }, () => {
 
   it('cannot let a stranger into the channel', async () => {
     const stranger = await createRuntime(shop.config());
-    await post(stranger, evil.book.teams[0]!, await payment());
+    await post(stranger, evil.book, evil.book.teams[0]!, await payment());
     expect(await look()).toMatchObject({ requests: [] });
   });
 
@@ -359,11 +360,13 @@ describe('false messages of a member', { timeout: PATIENCE }, () => {
     };
     await post(
       runtime,
+      book,
       { team, members, after: 0 },
       { kind: 'welcome', people: [], address, invitation, members, name: 'Board' },
     );
-    const { invite } = await import('../../src/shared-accounts/members.js');
-    await invite(runtime, team, [network.registry.get(shop.address)!]);
+    const { sealInvitation } = await import('../../src/shared-accounts/members.js');
+    const { pub } = network.registry.get(shop.address)!;
+    await network.exchange().invite(await sealInvitation(runtime, team, pub));
     const app = await shop.start();
     expect(await app.sync()).toEqual([]);
   });
@@ -388,7 +391,10 @@ describe('an invitation', { timeout: PATIENCE }, () => {
     const [body] = network.feeds.get(channel.id)!;
     const read = await openMessage(channel, body!);
     network.feeds.clear();
-    await post(runtime, entry!, { ...read!.message, address: other } as WelcomeMessage);
+    await post(runtime, book, entry!, {
+      ...read!.message,
+      address: other,
+    } as WelcomeMessage);
     await inviteBob(POOL, await teamSeed());
     expect(await bobSees()).toEqual([]);
   });
@@ -399,7 +405,10 @@ describe('an invitation', { timeout: PATIENCE }, () => {
     const channel = await openChannel(strange);
     for (const body of network.feeds.get(own.id)!) {
       const read = await openMessage(own, body);
-      const copy = await sealMessage(channel, ann.secret, read!.message);
+      const copy = await sealSigned(
+        channel,
+        await signMessage(channel, ann.secret, read!.message),
+      );
       await network.exchange().append(channel, copy);
     }
     await inviteBob(POOL, strange);

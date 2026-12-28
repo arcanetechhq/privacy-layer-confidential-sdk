@@ -1,9 +1,11 @@
 import { Buffer } from 'buffer';
 import { newBook, type Book, type Runtime } from './book.js';
-import { addTeam, post } from './channels.js';
+import { post } from './channels.js';
+import { addTeam } from './intake.js';
 import { core, type OpenTeam } from './core.js';
 import { accountAddress, lookupAll } from './members.js';
 import {
+  isIntroduction,
   openMessage,
   readEnvelope,
   type JoinMessage,
@@ -100,7 +102,7 @@ async function firstMessage(
     const page = await runtime.config.exchange.read(channel, after);
     for (const { body } of page) {
       const read = await openMessage(channel, body);
-      if (read?.message.kind === 'welcome' || read?.message.kind === 'join') {
+      if (read && isIntroduction(read.message)) {
         return read;
       }
     }
@@ -117,6 +119,9 @@ export async function openInvitation(
   runtime: Runtime,
   body: Uint8Array,
   snapshot: PoolSnapshot,
+  /** Finds what the account is, by default in the channel the invitation leads to. */
+  first: (seed: Buffer) => Promise<ReadMessage | undefined> = (seed) =>
+    firstMessage(runtime, seed),
 ): Promise<Book | undefined> {
   const { prover, pool } = runtime.config;
   const text = await openSealed(prover.sharedKey, runtime.secret, body);
@@ -125,8 +130,8 @@ export async function openInvitation(
     return undefined;
   }
   const seed = Buffer.from(envelope.seed, 'hex');
-  const first = await firstMessage(runtime, seed);
-  const message = first?.message;
+  const read = await first(seed);
+  const message = read?.message;
   if (message?.kind === 'welcome') {
     return openWelcome(runtime, message, seed);
   }
@@ -159,7 +164,7 @@ export async function welcome(runtime: Runtime, book: Book): Promise<void> {
     await runtime.config.pool.lookup(address),
     await lookupAll(runtime, entry!.members),
   );
-  await post(runtime, entry!, {
+  await post(runtime, book, entry!, {
     kind: 'welcome',
     address,
     invitation,

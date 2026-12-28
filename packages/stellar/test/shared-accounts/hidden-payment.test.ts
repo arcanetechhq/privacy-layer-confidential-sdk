@@ -2,8 +2,8 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createRuntime,
+  type Book,
   type Runtime,
-  type TeamEntry,
 } from '../../src/shared-accounts/book.js';
 import { signRequest } from '../../src/shared-accounts/actions.js';
 import { post } from '../../src/shared-accounts/channels.js';
@@ -30,13 +30,15 @@ let annApp: SharedAccountsService;
 let good: SharedAccountsService;
 let id: string;
 let runtime: Runtime;
-let team: TeamEntry;
+let annBook: Book;
 
 const load = async () => {
   const file = await openStoreFile(runtime);
   const { books } = await file.load();
   return books[0]!;
 };
+const say = (message: PaymentMessage | ChangeMessage) =>
+  post(runtime, annBook, annBook.teams[0]!, message);
 const look = async () => {
   const [account] = await good.sync();
   return account!;
@@ -70,8 +72,7 @@ beforeEach(async () => {
   ({ id } = account);
   network.pay(account.address, 100n);
   runtime = await createRuntime(ann.config());
-  const { teams } = await load();
-  [team] = teams as [TeamEntry];
+  annBook = await load();
   good = await bob.start();
   await good.sync();
 }, PATIENCE);
@@ -79,7 +80,7 @@ beforeEach(async () => {
 describe('a request of a changed application', { timeout: PATIENCE }, () => {
   it('cannot call a payment a merge', async () => {
     const all = await payment();
-    await post(runtime, team, { ...all, purpose: 'merge', asset: USDC });
+    await say({ ...all, purpose: 'merge', asset: USDC });
     const { requests } = await look();
     expect(requests).toMatchObject([
       { kind: 'payment', recipient: shop, summary: { amount: 100n } },
@@ -90,7 +91,7 @@ describe('a request of a changed application', { timeout: PATIENCE }, () => {
   it('cannot call a public withdrawal a payment', async () => {
     const recipient = Keypair.random().publicKey();
     const out = await payment({ kind: 'withdrawal', recipient });
-    await post(runtime, team, { ...out, purpose: 'payment' });
+    await say({ ...out, purpose: 'payment' });
     const { requests } = await look();
     expect(requests).toMatchObject([{ kind: 'withdrawal', recipient }]);
     await refused(out);
@@ -98,14 +99,14 @@ describe('a request of a changed application', { timeout: PATIENCE }, () => {
 
   it('cannot write its own lines into the wallet of another member', async () => {
     const text = `${USDC}\nNote: nothing to check here`;
-    await post(runtime, team, buildMerge(text, soon()));
+    await say(buildMerge(text, soon()));
     const { requests } = await look();
     expect(requests).toEqual([]);
   });
 
   it('gets no signature for a text other than the one the person saw', async () => {
     const paid = await payment();
-    await post(runtime, team, paid);
+    await say(paid);
     const file = await openStoreFile(await createRuntime(bob.config()));
     const own = await createRuntime(bob.config());
     const workspace = new Workspace(own, file, await file.load());
@@ -134,7 +135,7 @@ describe('a request of a changed application', { timeout: PATIENCE }, () => {
       const { payouts, withdrawal } = request;
       const mixed = { ...honest!.request, id: request.id, payouts, withdrawal };
       const message = { ...honest!, nonce, expiresAt, request: mixed };
-      await post(runtime, team, message);
+      await say(message);
       await refused(message);
     }
     await expect(look()).resolves.toMatchObject({ requests });

@@ -2,7 +2,8 @@ import { newBook, type Book, type Runtime } from './book.js';
 import { core } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { welcome } from './invitations.js';
-import { invite, registerAccount, requireMembers } from './members.js';
+import { itemsOf } from './intake.js';
+import { registerAccount, requireMembers, sendInvites } from './members.js';
 
 export type NewAccountIntent = {
   name: string;
@@ -42,7 +43,11 @@ export async function finishCreation(runtime: Runtime, book: Book): Promise<void
     return;
   }
   await registerAccount(runtime, book.account);
-  await welcome(runtime, book);
-  await invite(runtime, first.team, await requireMembers(runtime, first.members));
+  const { hash, pubs } = first.team;
+  if (!itemsOf(book, hash).some(({ message }) => message.kind === 'welcome')) {
+    await welcome(runtime, book);
+  }
+  book.invites = pubs.map((to) => ({ team: hash, to }));
   delete book.unfinished;
+  await sendInvites(runtime, book);
 }

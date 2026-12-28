@@ -45,12 +45,14 @@ export type ExitCopy = {
   /** Wallets of the team in force. */
   members: string[];
   threshold: number;
-  /** Hex. The pool knows it once the account made another operation, and then this copy is outdated. */
+  /** Hex. The pool knows it once the account made another operation. Then the copy has to be brought up to date. */
   recordNullifier: string;
   /** Money had already left without the services when this copy was made. */
   isClosed?: boolean;
+  /** How many places of the pool were known. Whatever came later has to be looked for. */
+  poolSize?: number;
   parts: ExitPart[];
-  /** Everything else about the account. The exit does not use it. */
+  /** The account, its teams and its money, to bring the copy up to date. */
   secrets: string;
 };
 

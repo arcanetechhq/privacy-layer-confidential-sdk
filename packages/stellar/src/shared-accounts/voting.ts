@@ -1,6 +1,6 @@
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book, TeamEntry } from './book.js';
-import { itemsOf } from './channels.js';
+import { itemsOf } from './intake.js';
 import { core } from './core.js';
 import type { RequestState } from './state.js';
 

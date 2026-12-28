@@ -8,7 +8,7 @@ import {
   type RegistryEntry,
   type SharedRequest,
 } from './core.js';
-import { accountAddress, invite, lookupAll, requireMembers } from './members.js';
+import { accountAddress, lookupAll, requireMembers, sendInvites } from './members.js';
 import { requestId, type ChangeMessage, type JoinMessage } from './messages.js';
 import { peopleOf, teamName, type People } from './names.js';
 import type { PoolSnapshot } from './ports.js';
@@ -102,12 +102,17 @@ async function membersToBe(
 
 async function tellNewcomers(
   runtime: Runtime,
+  book: Book,
   next: TeamEntry,
   join: JoinMessage,
-  request: SharedRequest,
 ): Promise<void> {
-  await post(runtime, next, { ...join, change: { ...join.change, request } });
-  await post(runtime, next, join.change);
+  await post(runtime, book, next, join);
+  const { request } = join.change;
+  const newTeam = core.publicTeam(next.team);
+  await post(runtime, book, next, {
+    ...join.change,
+    request: { ...request, newTeam },
+  });
 }
 
 /** Newcomers get everything in the channel of the next team. Those who leave get the public form in the present one. */
@@ -149,14 +154,16 @@ export async function proposeTeam(
   await intent.ask(publicChange);
   const newcomers = entries.filter((entry) => !isIn(entry));
   if (newcomers.length > 0) {
-    const join = { ...(await joinMessage(book, state, names)), change: publicChange };
-    await tellNewcomers(runtime, { team, members, after: 0 }, join, request);
+    const change = { ...publicChange, request };
+    const join = { ...(await joinMessage(book, state, names)), change };
+    await tellNewcomers(runtime, book, { team, members, after: 0 }, join);
   }
-  await post(runtime, state.now, publicChange);
+  await post(runtime, book, state.now, publicChange);
   if (names.length > 0) {
-    await post(runtime, state.now, { kind: 'people', people: names });
+    await post(runtime, book, state.now, { kind: 'people', people: names });
   }
-  await invite(runtime, team, newcomers);
+  book.invites.push(...newcomers.map(({ pub }) => ({ team: team.hash, to: pub })));
+  await sendInvites(runtime, book);
   return request.id;
 }
 
@@ -230,7 +237,7 @@ export async function confirmChange(
     runtime.secret,
     await changeContext(runtime, book, state, input),
   );
-  await post(runtime, state.now ?? next, {
+  await post(runtime, book, state.now ?? next, {
     kind: 'confirmation',
     request: input.change.request.id,
     confirmation,

@@ -55,7 +55,7 @@ async function checkMoney(
     const now = teamInForce(state);
     if (!state.requests.get(message.request.id)?.teams.has(now.team.hash)) {
       // Prepared before a team change: the new members have not seen it.
-      await post(runtime, now, message);
+      await post(runtime, book, now, message);
     }
     return core.approvePayment(book.account, message.request, runtime.secret);
   };
@@ -85,7 +85,7 @@ export async function signRequest(
   if ((await consentText(runtime, opened.book, 'Approve', message)) !== asked.text) {
     throw new SharedAccountError('unknown_request', 'The request has changed.');
   }
-  await post(runtime, teamInForce(opened.state), {
+  await post(runtime, opened.book, teamInForce(opened.state), {
     kind: 'approval',
     request: message.request.id,
     signature: await sign(),

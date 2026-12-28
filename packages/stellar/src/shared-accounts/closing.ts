@@ -1,5 +1,6 @@
 import type { Book, Runtime } from './book.js';
-import { itemsOf, post } from './channels.js';
+import { post } from './channels.js';
+import { itemsOf } from './intake.js';
 import { core, type PlacedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { accountAddress } from './members.js';
@@ -104,6 +105,6 @@ export async function reportExit(
       message.kind === 'closed' && book.exits.includes(message.nullifier),
   );
   if (!isTold) {
-    await post(runtime, now, { kind: 'closed', nullifier });
+    await post(runtime, book, now, { kind: 'closed', nullifier });
   }
 }

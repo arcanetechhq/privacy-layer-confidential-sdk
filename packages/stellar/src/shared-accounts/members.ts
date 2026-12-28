@@ -1,13 +1,15 @@
 import { Buffer } from 'buffer';
-import type { Runtime } from './book.js';
+import type { Book, Runtime } from './book.js';
+import { whenOpen } from './channels.js';
 import {
   addressBytes,
   core,
   type OpenTeam,
+  type Pair,
   type RegistryEntry,
   type SharedAccount,
 } from './core.js';
-import { envelopeText } from './messages.js';
+import { envelopeText, isIntroduction } from './messages.js';
 import { SharedAccountError } from './errors.js';
 import { channelSeed, registrationKeypair, sealFor } from './secrets.js';
 
@@ -78,19 +80,37 @@ export async function registerAccount(
   }
 }
 
-/** Tells people where the messages of the team are. The feed of invitations shows neither who is invited nor by whom. */
-export async function invite(
-  runtime: Runtime,
+/** Tells one person where the messages of the team are. Nobody else sees who is invited or by whom. */
+export async function sealInvitation(
+  { config: { pool, prover } }: Runtime,
   team: OpenTeam,
-  people: readonly RegistryEntry[],
-): Promise<void> {
-  const { exchange, pool, prover } = runtime.config;
+  to: Pair,
+): Promise<Buffer> {
   const seed = await channelSeed(team.epochSecret);
   const text = envelopeText({
     pool: pool.address,
     seed: Buffer.from(seed).toString('hex'),
   });
-  for (const { pub } of people) {
-    await exchange.invite(await sealFor(prover.sharedKey, pub, text));
+  return sealFor(prover.sharedKey, to, text);
+}
+
+/** Leaves the invitations in the public feed. What the exchange does not take now waits in the book. */
+export async function sendInvites(runtime: Runtime, book: Book): Promise<void> {
+  // An invitation is looked at once, so it must not come before what it leads to.
+  const early = new Set(
+    book.items
+      .filter((item) => item.ahead === 'unsent' && isIntroduction(item.message))
+      .map(({ team }) => team),
+  );
+  for (const invite of book.invites.filter(({ team }) => !early.has(team))) {
+    const team = book.teams.find((entry) => entry.team.hash === invite.team)?.team;
+    if (team) {
+      const sealed = await sealInvitation(runtime, team, invite.to);
+      const outcome = await whenOpen(() => runtime.config.exchange.invite(sealed));
+      if (outcome !== 'taken') {
+        return;
+      }
+    }
+    book.invites = book.invites.filter((known) => known !== invite);
   }
 }

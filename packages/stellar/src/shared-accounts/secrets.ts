@@ -39,9 +39,10 @@ export async function deriveKey(secret: Uint8Array, use: string): Promise<Buffer
 }
 
 export type Cipher = {
-  seal: (text: string) => Promise<Buffer>;
+  seal: (content: string | Uint8Array) => Promise<Buffer>;
   /** The text, or `undefined` when it was sealed with another key or changed on the way. */
   open: (sealed: Uint8Array) => Promise<string | undefined>;
+  openBytes: (sealed: Uint8Array) => Promise<Buffer | undefined>;
 };
 
 export async function createCipher(key: Uint8Array): Promise<Cipher> {
@@ -52,27 +53,32 @@ export async function createCipher(key: Uint8Array): Promise<Cipher> {
     false,
     ['encrypt', 'decrypt'],
   );
+  const openBytes: Cipher['openBytes'] = async (sealed) => {
+    try {
+      const content = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: bytesOf(sealed.subarray(0, IV_BYTES)) },
+        imported,
+        bytesOf(sealed.subarray(IV_BYTES)),
+      );
+      return Buffer.from(content);
+    } catch {
+      return;
+    }
+  };
   return {
-    seal: async (text) => {
+    openBytes,
+    seal: async (content) => {
       const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
       const sealed = await crypto.subtle.encrypt(
         { name: 'AES-GCM', iv },
         imported,
-        bytesOf(text),
+        bytesOf(content),
       );
       return Buffer.concat([iv, Buffer.from(sealed)]);
     },
     open: async (sealed) => {
-      try {
-        const text = await crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv: bytesOf(sealed.subarray(0, IV_BYTES)) },
-          imported,
-          bytesOf(sealed.subarray(IV_BYTES)),
-        );
-        return Buffer.from(text).toString('utf8');
-      } catch {
-        return;
-      }
+      const content = await openBytes(sealed);
+      return content?.toString('utf8');
     },
   };
 }

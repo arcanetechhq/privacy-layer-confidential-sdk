@@ -74,6 +74,10 @@ export type SharedMessage =
 /** A payment to the account, as the pool published it. */
 export type PublishedPayment = { note: PublishedNote; receipt?: Receipt };
 
+/** Says what the account is to somebody who does not know it. */
+export const isIntroduction = ({ kind }: SharedMessage): boolean =>
+  kind === 'welcome' || kind === 'join';
+
 const REQUEST_DOMAIN = 0x53_41_52_51n;
 
 export const requestId = ({ nonce, expiresAt }: Deadline): bigint =>
@@ -84,19 +88,43 @@ async function statement(channel: Channel, text: string): Promise<bigint> {
   return core.poseidon(...core.halves(digest));
 }
 
-export async function sealMessage(
+/** A message as its author signed it for one channel. It proves the same wherever it comes from. */
+export type Signed = { text: string; signature: Signature };
+
+export async function signMessage(
   channel: Channel,
   secret: bigint,
   message: SharedMessage,
-): Promise<Buffer> {
+): Promise<Signed> {
   const text = core.toMessage(message);
   const signature = core.signFieldMessage(secret, await statement(channel, text));
-  return channel.seal(core.toMessage({ text, signature }));
+  return { text, signature };
 }
 
-export type ReadMessage = { from: Pair; message: SharedMessage };
+export const sealSigned = (channel: Channel, signed: Signed): Promise<Buffer> =>
+  channel.seal(core.toMessage(signed));
+
+export type ReadMessage = { from: Pair; message: SharedMessage; signed: Signed };
 
 /** A message somebody signed for this channel, or `undefined`. Who may say what is decided by the caller. */
+export async function readSigned(
+  channel: Channel,
+  signed: Signed,
+): Promise<ReadMessage | undefined> {
+  try {
+    const { text, signature } = signed;
+    if (!core.verifyFieldMessage(signature, await statement(channel, text))) {
+      return undefined;
+    }
+    const message = core.fromMessage<SharedMessage>(text);
+    return isWellFormed(message)
+      ? { from: signature.pub, message, signed: { text, signature } }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function openMessage(
   channel: Channel,
   body: Uint8Array,
@@ -106,15 +134,7 @@ export async function openMessage(
     return undefined;
   }
   try {
-    const { text, signature } = core.fromMessage<{
-      text: string;
-      signature: Signature;
-    }>(sealed);
-    if (!core.verifyFieldMessage(signature, await statement(channel, text))) {
-      return undefined;
-    }
-    const message = core.fromMessage<SharedMessage>(text);
-    return isWellFormed(message) ? { from: signature.pub, message } : undefined;
+    return await readSigned(channel, core.fromMessage<Signed>(sealed));
   } catch {
     return undefined;
   }

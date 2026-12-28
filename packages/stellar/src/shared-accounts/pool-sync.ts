@@ -1,4 +1,3 @@
-import { SharedAccountError } from './errors.js';
 import type { PublishedPayment } from './messages.js';
 import {
   addNote,
@@ -204,14 +203,7 @@ export async function syncPool(
   await takeExits(runtime, book, snapshot, seesAll);
   const state = readState(runtime, book);
   await reportExit(runtime, book, state);
-  try {
-    await report(runtime, book, state);
-    await passConfirmations(runtime, book, state);
-  } catch (error) {
-    // What was not told today is told at a later sync. Nobody is stopped from reading by a full channel.
-    if (!(error instanceof SharedAccountError && error.code === 'channel_full')) {
-      throw error;
-    }
-  }
+  await report(runtime, book, state);
+  await passConfirmations(runtime, book, state);
   return { complete };
 }

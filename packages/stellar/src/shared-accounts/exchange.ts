@@ -63,8 +63,15 @@ export function createSharedAccountExchange(input: {
   const base = new URL('/v1', input.origin).href;
   const request = input.fetch ?? globalThis.fetch.bind(globalThis);
 
+  const ask = async (url: string, options: RequestInit): Promise<Response> => {
+    try {
+      return await request(url, options);
+    } catch {
+      throw new SharedAccountExchangeError('unavailable', 0);
+    }
+  };
   const post = async (path: string, body: Uint8Array, headers = {}): Promise<void> => {
-    const response = await request(`${base}/${path}`, {
+    const response = await ask(`${base}/${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify({ body: Buffer.from(body).toString('base64') }),
@@ -74,11 +81,12 @@ export function createSharedAccountExchange(input: {
     }
   };
   const get = async (path: string, headers = {}): Promise<ExchangeMessage[]> => {
-    const response = await request(`${base}/${path}`, { headers });
+    const response = await ask(`${base}/${path}`, { headers });
     if (!response.ok) {
       throw await refusal(response);
     }
-    return parseMessages(await response.json());
+    // Not JSON is refused as any other wrong answer.
+    return parseMessages(await response.json().catch(() => ''));
   };
 
   return {

@@ -10,14 +10,25 @@ import {
   type PublishedOperation,
   type SharedAccount,
 } from './core.js';
-import type { JoinMessage, SharedMessage } from './messages.js';
+import type { CopyMark } from './copy-mark.js';
+import type { JoinMessage, SharedMessage, Signed } from './messages.js';
 import type { People } from './names.js';
 import type { SharedAccountsConfig } from './ports.js';
 import type { Receipt } from './receipts.js';
 
 /** A team whose secrets this person holds, with the wallets of its members and the place in its channel. */
 export type TeamEntry = { team: OpenTeam; members: readonly string[]; after: number };
-export type Item = { team: bigint; from: Pair; message: SharedMessage };
+export type Item = {
+  team: bigint;
+  from: Pair;
+  message: SharedMessage;
+  /** Kept for messages that can go to the others as a file. */
+  signed?: Signed;
+  /** Known before the exchange has shown it: `unsent` waits until the exchange takes it, `told` was sent or came as a file. */
+  ahead?: 'unsent' | 'told';
+};
+/** Somebody to be told about a team, and the exchange has not taken the invitation yet. */
+export type Invite = { team: bigint; to: Pair };
 export type BookStatus = 'new' | 'added' | 'hidden';
 
 /** Everything one person knows about one account. Whatever people see is computed from it. */
@@ -29,6 +40,7 @@ export type Book = {
   /** Names of the members, as told in the invitation. */
   people: People;
   status: BookStatus;
+  invites: Invite[];
   /** Created here and not yet registered or announced. */
   unfinished?: boolean;
   /** For somebody who joined later: what the inviting member told about the former teams. */
@@ -49,7 +61,7 @@ export type Book = {
   /** Dates and transactions, by place in the pool. */
   receipts: (readonly [number, Receipt])[];
   /** What the last downloaded copy was made from. */
-  copied?: string;
+  lastCopy?: CopyMark;
   /** What was already looked at in the pool. */
   seen: { operations: number; teams: number; notes: number };
 };
@@ -93,6 +105,7 @@ export const newBook = (
   status: 'new',
   ...(joined ? { joined } : {}),
   teams: [{ ...entry, after: 0 }],
+  invites: [],
   items: [],
   operations: [],
   incoming: [],
@@ -110,6 +123,8 @@ export function readBook(text: string): Book {
   return {
     ...book,
     name: plainText(book.name),
+    // Absent in what earlier versions stored.
+    invites: (book as Partial<Book>).invites ?? [],
     account: core.readAccount(book.account),
     teams: book.teams.map((entry) => ({
       ...entry,

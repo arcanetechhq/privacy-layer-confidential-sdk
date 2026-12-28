@@ -70,7 +70,9 @@ describe('a busy account', { timeout: PATIENCE }, () => {
     network.pay(address, 100n);
     const [account] = await annApp.sync();
     expect(account).toMatchObject({ isUpToDate: true, balances: [{ amount: 100n }] });
-    await expect(pay()).rejects.toMatchObject({ code: 'channel_full' });
+    const requestId = await pay();
+    const [later] = await annApp.list();
+    expect(later!.requests).toMatchObject([{ id: requestId, isUnsent: true }]);
   });
 });
 
@@ -91,7 +93,7 @@ describe('a downloaded copy', { timeout: PATIENCE }, () => {
     const requestId = await pay();
     await bobApp.approve(id, requestId);
     await bobApp.send(id, requestId);
-    expect(await oldCopy()).toBe('useless');
+    expect(await oldCopy()).toBe('behind');
     expect(network.spent.has(BigInt(`0x${old.recordNullifier}`))).toBe(true);
   });
 });

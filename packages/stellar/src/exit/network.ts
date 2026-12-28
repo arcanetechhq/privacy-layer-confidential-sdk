@@ -16,6 +16,7 @@ import { createPatientReads } from '../rpc/patient-reads.js';
 import type { ExitCopy, ExitPart } from './copy.js';
 import { ExitError } from './exit-error.js';
 import { isGone, refusal } from './refusal.js';
+import { readPoolSince, type PoolSince } from './pool-history.js';
 import {
   readCalls,
   readExitDetails,
@@ -73,10 +74,7 @@ export class ExitNetwork {
   async checkCopy(
     copy: ExitCopy,
   ): Promise<{ parts: ExitPart[]; isOutdated: boolean; isClosed: boolean }> {
-    const isUsed = (nullifier: string) =>
-      this.read<boolean>(copy.poolContract, 'is_nulifier_hash_consumed', [
-        nativeToScVal(Buffer.from(nullifier, 'hex'), { type: 'bytes' }),
-      ]);
+    const isUsed = (nullifier: string) => this.isUsed(copy.poolContract, nullifier);
     const [isOutdated, ...used] = await Promise.all([
       isUsed(copy.recordNullifier),
       ...copy.parts.map(({ nullifier }) => isUsed(nullifier)),
@@ -86,6 +84,18 @@ export class ExitNetwork {
       isOutdated,
       isClosed: copy.isClosed === true || (!isOutdated && used.includes(true)),
     };
+  }
+
+  isUsed(pool: string, nullifier: string): Promise<boolean> {
+    return this.read<boolean>(pool, 'is_nulifier_hash_consumed', [
+      nativeToScVal(Buffer.from(nullifier, 'hex'), { type: 'bytes' }),
+    ]);
+  }
+
+  /** What the node still knows about the pool, from one place on. */
+  poolSince(pool: string, from: number): Promise<PoolSince> {
+    const readSize = () => this.read<number>(pool, 'get_commitment_count', []);
+    return this.patiently(() => readPoolSince(this.server, { pool, from, readSize }));
   }
 
   async token(asset: string): Promise<ExitToken> {
