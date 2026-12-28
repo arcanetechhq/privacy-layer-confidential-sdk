@@ -63,6 +63,19 @@ describe('shared account', { timeout: PATIENCE }, () => {
     expect(network.registry.has(address)).toBe(true);
   });
 
+  it('counts a member as arrived only after that person added the account', async () => {
+    const [ann, bob] = apps;
+    const arrived = async () => {
+      const { team } = await view(ann!);
+      return team!.members.map(({ hasOpened }) => hasOpened);
+    };
+    network.pay(address, 100n);
+    await bob!.sync();
+    expect(await arrived()).toEqual([true, false, false]);
+    await bob!.setStatus(id, 'added');
+    expect(await arrived()).toEqual([true, true, false]);
+  });
+
   it('pays after two approvals, and every member sees the rest', async () => {
     const [ann, bob, eve] = apps;
     network.pay(address, 100n);

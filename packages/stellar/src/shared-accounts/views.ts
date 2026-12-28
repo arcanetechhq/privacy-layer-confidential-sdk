@@ -92,6 +92,9 @@ export type SharedAccountView = {
   deposits: SharedAccountDeposit[];
 };
 
+/** An application shares what it found in the pool even if its owner has not looked at the account. */
+const SENT_BY_ITSELF: ReadonlySet<string> = new Set(['operation', 'incoming']);
+
 function viewTeam(
   runtime: Runtime,
   book: Book,
@@ -100,7 +103,11 @@ function viewTeam(
   if (!now) {
     return undefined;
   }
-  const seen = new Set(book.items.map(({ from }) => from.join(',')));
+  const seen = new Set(
+    book.items
+      .filter(({ message }) => !SENT_BY_ITSELF.has(message.kind))
+      .map(({ from }) => from.join(',')),
+  );
   return {
     threshold: Number(now.team.threshold),
     members: now.team.pubs.map((pub, place) => ({

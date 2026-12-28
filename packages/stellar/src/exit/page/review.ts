@@ -23,6 +23,7 @@ const ALWAYS = [
   'This cannot be undone. Compare the destination with its owner by phone or in person.',
   'If the destination is an exchange that asks for a memo, stop. This withdrawal has no memo, so the exchange may not credit the money.',
   'The withdrawal is public. The members, the threshold, the amounts and the key of the account stay on the network forever. Do not use this account again.',
+  'Everyone who paid this account will be able to see when their payment was spent, also in the past.',
 ];
 
 const names = (request: ExitRequest) => {
