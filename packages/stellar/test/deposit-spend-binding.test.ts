@@ -16,7 +16,7 @@ import {
 import { requestKytPassageForPoolInteraction } from '../src/transact/kyt/passage/inspect.js';
 import type { StellarTransactEnvironment } from '../src/transact/environment/types.js';
 
-const DOM_COMMITMENT_V5 = 1_346_582_069n;
+const DOM_COMMITMENT_V6 = 1_346_582_070n;
 const CHUNK_LIMBS = 13;
 const UTF8_CHUNK_BYTES = 31;
 const EVIDENCE_SLOT = 64;
@@ -196,12 +196,12 @@ describe('deposit spend-binding evidence', () => {
   it('seals the fee note and omits padding', async () => {
     const secret = BigInt(await secretFromDepositEphemeralScalarDecimal(NOTE_SCALAR));
     const recipientLink0 = await poseidon3(
-      DOM_COMMITMENT_V5 * 2n,
+      DOM_COMMITMENT_V6 * 2n,
       10n,
       await precommitment(secret),
     );
     const feeLink0 = await poseidon3(
-      DOM_COMMITMENT_V5 * 2n,
+      DOM_COMMITMENT_V6 * 2n,
       2n,
       await precommitment(secret),
     );
@@ -228,7 +228,7 @@ describe('deposit spend-binding evidence', () => {
   it('seals a later output slot and changes when the root changes', async () => {
     const secret = BigInt(await secretFromDepositEphemeralScalarDecimal(NOTE_SCALAR));
     const link0 = await poseidon3(
-      DOM_COMMITMENT_V5 * 2n,
+      DOM_COMMITMENT_V6 * 2n,
       25n,
       await precommitment(secret),
     );

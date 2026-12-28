@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { frDecimalToPaddedBytes32 } from '../src/transact/encoding/fr-decimal-to-bytes.js';
 import { spendEvidenceForWithdraw } from '../src/transact/pool/spend-input-binding.js';
 
-const DOM_COMMITMENT_V5 = 1_346_582_069n;
+const DOM_COMMITMENT_V6 = 1_346_582_070n;
 const CHUNK_LIMBS = 13;
 const UTF8_CHUNK_BYTES = 31;
 const EVIDENCE_SLOT = 64;
@@ -181,7 +181,7 @@ const fixedEphemeral = {
 describe('transfer and withdrawal spend evidence', () => {
   it('seals link0, the creator nullifier, and the path for a 2x2 withdrawal', async () => {
     const link0 = await poseidon3(
-      DOM_COMMITMENT_V5 * 2n,
+      DOM_COMMITMENT_V6 * 2n,
       LINK_VALUE,
       await precommitment(BigInt(NOTE_SECRET)),
     );
@@ -230,7 +230,7 @@ describe('transfer and withdrawal spend evidence', () => {
 
   it('keeps a later 6x6 input and a real output in their original slots', async () => {
     const link0 = await poseidon3(
-      DOM_COMMITMENT_V5 * 2n,
+      DOM_COMMITMENT_V6 * 2n,
       LINK_VALUE,
       await precommitment(BigInt(NOTE_SECRET)),
     );
@@ -263,7 +263,7 @@ describe('transfer and withdrawal spend evidence', () => {
     });
     const outputSecret = BigInt(await secretFromDepositEphemeralScalarDecimal('8'));
     const outputLink0 = await poseidon3(
-      DOM_COMMITMENT_V5 * 2n,
+      DOM_COMMITMENT_V6 * 2n,
       LINK_VALUE,
       await precommitment(outputSecret),
     );
