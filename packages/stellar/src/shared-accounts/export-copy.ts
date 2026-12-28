@@ -1,6 +1,7 @@
 import { EXIT_COPY_VERSION, type ExitCopy, type ExitOpening } from '../exit/copy.js';
 import { sealCopy } from '../exit/sealed-copy.js';
 import type { Runtime } from './book.js';
+import { isClosed } from './closing.js';
 import { contractFromPair, core, fieldHex, type PlacedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { accountAddress } from './members.js';
@@ -34,6 +35,7 @@ export async function exportCopy(
     members: [...members],
     threshold: Number(team.threshold),
     recordNullifier: fieldHex(core.recordOf(account, record)),
+    isClosed: isClosed(book),
     parts: money.map((note) => part(note)),
     secrets: core.toMessage({
       account,

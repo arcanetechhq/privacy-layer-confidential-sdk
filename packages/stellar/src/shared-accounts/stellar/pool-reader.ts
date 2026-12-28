@@ -114,7 +114,7 @@ export function createStellarSharedAccountPool(input: {
         known = { state: state.merkleRootHex, tree: await buildTree(state) };
       }
       const { tree } = known;
-      return { ...tree, ...placeHistory(history, tree) };
+      return { ...tree, ...placeHistory(history, tree), exits: [...history.exits] };
     },
     isSpent: (nullifier) =>
       patiently(() =>

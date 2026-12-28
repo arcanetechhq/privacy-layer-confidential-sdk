@@ -68,6 +68,8 @@ export type SharedMessage =
   | { kind: 'people'; people: People }
   | { kind: 'operation'; operation: PublishedOperation; receipt?: Receipt }
   | { kind: 'incoming'; note: PublishedNote; receipt?: Receipt }
+  /** Money left without the services: the nullifier of one such note. */
+  | { kind: 'closed'; nullifier: bigint }
   | { kind: 'opened' };
 
 const REQUEST_DOMAIN = 0x53_41_52_51n;

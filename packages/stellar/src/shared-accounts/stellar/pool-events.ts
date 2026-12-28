@@ -1,9 +1,11 @@
-import { nativeToScVal, type rpc } from '@stellar/stellar-sdk';
+import { Buffer } from 'buffer';
+import { nativeToScVal, scValToNative, type rpc } from '@stellar/stellar-sdk';
 import { extractPoolTransactEvidenceFromEnvelope } from '../../rpc/extract-transact-evidence.js';
 import type { StellarRpcServer } from '../../rpc/server.js';
 import { SHARED_ACCOUNT_ZK_CONFIG_NONCE } from '../../transact/environment/zk-config-nonce.js';
 import { outputNoteFromEvent } from '../../transact/escrow/parse-output-note-events.js';
 import { core, hexToField, type PublishedNote } from '../core.js';
+import type { PublishedExit } from '../ports.js';
 import type { Receipt } from '../receipts.js';
 
 const PAGE_SIZE = 1000;
@@ -19,6 +21,7 @@ export type PoolHistory = {
   /** Public signals of the operations of shared accounts. */
   operations: { signals: bigint[]; receipt: Receipt }[];
   notes: { note: UnplacedNote; receipt: Receipt }[];
+  exits: PublishedExit[];
 };
 
 export type PoolEventReader = { read: () => Promise<PoolHistory> };
@@ -54,6 +57,20 @@ function readNote(event: rpc.Api.EventResponse): PoolHistory['notes'] {
       receipt: receiptOf(event),
     },
   ];
+}
+
+const EXIT_TOPIC = 'shared_withdrawn';
+
+const isExit = ({ topic: [name] }: rpc.Api.EventResponse): boolean =>
+  name !== undefined && scValToNative(name) === EXIT_TOPIC;
+
+function readExit({ topic: topics, value }: rpc.Api.EventResponse): PublishedExit {
+  const [, account] = topics.map((part) => scValToNative(part) as string);
+  const { nullifier } = scValToNative(value) as { nullifier: Uint8Array };
+  return {
+    account: account ?? '',
+    nullifier: hexToField(Buffer.from(nullifier).toString('hex')),
+  };
 }
 
 async function readOperation(
@@ -99,13 +116,16 @@ export function createPoolEventReader(
   server: StellarRpcServer,
   poolContract: string,
 ): PoolEventReader {
-  const history: PoolHistory = { operations: [], notes: [] };
+  const history: PoolHistory = { operations: [], notes: [], exits: [] };
   let cursor: string | undefined;
   const filters: rpc.Api.EventFilter[] = [
     {
       type: 'contract',
       contractIds: [poolContract],
-      topics: [[topic('audit'), topic('output_note'), '*']],
+      topics: [
+        [topic('audit'), topic('output_note'), '*'],
+        [topic(EXIT_TOPIC), '*', '*', '*'],
+      ],
     },
   ];
   const nextPage = async (): Promise<rpc.Api.GetEventsResponse> => {
@@ -121,10 +141,16 @@ export function createPoolEventReader(
       for (;;) {
         const page = await nextPage();
         // Kept only when the whole page was read, so a failure half-way loses nothing.
-        const operations = await readOperations(server, page.events);
-        const notes = page.events.flatMap((event) => readNote(event));
+        const published = page.events.filter((event) => !isExit(event));
+        const operations = await readOperations(server, published);
+        const notes = published.flatMap((event) => readNote(event));
         history.operations.push(...operations);
         history.notes.push(...notes);
+        history.exits.push(
+          ...page.events
+            .filter((event) => isExit(event))
+            .map((event) => readExit(event)),
+        );
         const isEnd = page.cursor === cursor || reachesEnd(page);
         cursor = page.cursor;
         if (isEnd) {

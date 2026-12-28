@@ -4,6 +4,8 @@ import type { Receipt } from './receipts.js';
 import type { SharedKey } from './secrets.js';
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 
+export type PublishedExit = { account: string; nullifier: bigint };
+
 /** The public state of the pool at one moment. */
 export type PoolSnapshot = {
   leaves: readonly bigint[];
@@ -13,6 +15,8 @@ export type PoolSnapshot = {
   operations: readonly PublishedOperation[];
   /** Notes published by any operation that the network still remembers. */
   notes: readonly PublishedNote[];
+  /** Withdrawals without the services that the network still remembers: the Stellar address of the account and the nullifier of the note. */
+  exits: readonly PublishedExit[];
   /** Dates and transactions of the operations and notes, by place in the pool. */
   receipts: ReadonlyMap<number, Receipt>;
 };

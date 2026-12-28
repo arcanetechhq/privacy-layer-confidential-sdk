@@ -41,6 +41,8 @@ export type Book = {
   handed: PlacedNote[];
   /** Nullifiers used by something this person has not seen, for example by the open exit. */
   spent: bigint[];
+  /** Nullifiers of money that left without the services. With the first of them the account is closed. */
+  exits: bigint[];
   /** Places of payments to the account that can never be spent. */
   unreadable: number[];
   /** Dates and transactions, by place in the pool. */
@@ -93,6 +95,7 @@ export const newBook = (
   incoming: [],
   handed: [],
   spent: [],
+  exits: [],
   unreadable: [],
   receipts: [],
   seen: { operations: 0, teams: 0, notes: 0 },

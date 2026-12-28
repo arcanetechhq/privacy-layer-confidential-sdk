@@ -1,5 +1,6 @@
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book, Item, Runtime, TeamEntry } from './book.js';
+import { isClosed } from './closing.js';
 import {
   core,
   samePoint,
@@ -13,8 +14,15 @@ import { requestId, type ChangeMessage, type PaymentMessage } from './messages.j
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
 
 export type RequestStatus =
-  /** `declined`: too few members are left to approve it. */
-  'open' | 'done' | 'cancelled' | 'declined' | 'expired' | 'outdated' | 'invalid';
+  /** `declined`: too few members are left to approve it. `closed`: the account was closed before. */
+  | 'open'
+  | 'done'
+  | 'cancelled'
+  | 'declined'
+  | 'expired'
+  | 'outdated'
+  | 'invalid'
+  | 'closed';
 
 export type RequestState = {
   message: PaymentMessage | ChangeMessage;
@@ -186,6 +194,9 @@ function statusOf(
   }
   if (status !== 'open') {
     return status;
+  }
+  if (isClosed(book)) {
+    return 'closed';
   }
   if (BigInt(runtime.now()) > message.expiresAt) {
     return 'expired';

@@ -6,6 +6,7 @@ import {
 } from './actions.js';
 import { createRuntime, type Runtime } from './book.js';
 import { post } from './channels.js';
+import { requireNotClosed } from './closing.js';
 import { fieldHex } from './core.js';
 import { newAccount, finishCreation, type NewAccountIntent } from './creation.js';
 import { exportCopy } from './export-copy.js';
@@ -101,6 +102,7 @@ export class SharedAccountsService {
     const { workspace, runtime } = this;
     return workspace.inTurn(async () => {
       const { book, state } = await workspace.open(accountId);
+      requireNotClosed(book);
       const id = await proposeTeam(runtime, book, state, intent);
       const requestId = fieldHex(id);
       const next = await workspace.open(accountId);
@@ -171,7 +173,8 @@ export class SharedAccountsService {
   ): Promise<string> {
     const { workspace, runtime } = this;
     return workspace.inTurn(async () => {
-      const { state } = await workspace.open(accountId);
+      const { book, state } = await workspace.open(accountId);
+      requireNotClosed(book);
       const message = await build();
       await post(runtime, teamInForce(state), message);
       const requestId = fieldHex(message.request.id);

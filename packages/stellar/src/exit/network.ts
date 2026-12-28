@@ -65,8 +65,14 @@ export class ExitNetwork {
     return Math.max(0, validUntilLedger - sequence) / LEDGERS_PER_HOUR;
   }
 
-  /** Which parts are still there, and whether the account did something after the copy was made. */
-  async checkCopy(copy: ExitCopy): Promise<{ parts: ExitPart[]; isOutdated: boolean }> {
+  /**
+   * Which parts are still there. `isOutdated`: the account did something after the copy was made.
+   * `isClosed`: money left without the services, which closes the account. An operation uses up the
+   * record too, so an outdated copy cannot tell the two apart.
+   */
+  async checkCopy(
+    copy: ExitCopy,
+  ): Promise<{ parts: ExitPart[]; isOutdated: boolean; isClosed: boolean }> {
     const isUsed = (nullifier: string) =>
       this.read<boolean>(copy.poolContract, 'is_nulifier_hash_consumed', [
         nativeToScVal(Buffer.from(nullifier, 'hex'), { type: 'bytes' }),
@@ -75,7 +81,11 @@ export class ExitNetwork {
       isUsed(copy.recordNullifier),
       ...copy.parts.map(({ nullifier }) => isUsed(nullifier)),
     ]);
-    return { parts: copy.parts.filter((_, place) => !used[place]), isOutdated };
+    return {
+      parts: copy.parts.filter((_, place) => !used[place]),
+      isOutdated,
+      isClosed: copy.isClosed === true || (!isOutdated && used.includes(true)),
+    };
   }
 
   async token(asset: string): Promise<ExitToken> {

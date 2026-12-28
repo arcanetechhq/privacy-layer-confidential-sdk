@@ -3,6 +3,7 @@ import {
   type sharedAccount,
 } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book, Runtime } from './book.js';
+import { closedError } from './closing.js';
 import { core, type SharedRequest } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { notesFor, notesForChange } from './note-choice.js';
@@ -21,6 +22,9 @@ export type SendInput = {
 };
 
 export function requireOpen({ status }: RequestState): void {
+  if (status === 'closed') {
+    throw closedError();
+  }
   if (status !== 'open') {
     throw new SharedAccountError('request_not_open', `The request is ${status}.`);
   }

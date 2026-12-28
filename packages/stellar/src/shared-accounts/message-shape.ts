@@ -76,6 +76,7 @@ const CHECKS: Checks = {
   cancel: namesRequest,
   operation: isPublished,
   incoming: isPublished,
+  closed: ({ nullifier }) => isNumber(nullifier),
   // The invitation is checked where it is opened.
   welcome: always,
   join: always,

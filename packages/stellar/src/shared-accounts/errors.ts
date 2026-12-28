@@ -7,6 +7,7 @@ export class SharedAccountError extends Error {
       | 'nothing_to_merge'
       | 'not_in_team'
       | 'account_is_behind'
+      | 'account_closed'
       | 'request_not_open'
       | 'payee_changed'
       | 'fee_changed'

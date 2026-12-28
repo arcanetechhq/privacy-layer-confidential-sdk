@@ -1,4 +1,5 @@
 import type { Book, BookStatus, Runtime, TeamEntry } from './book.js';
+import { isClosed } from './closing.js';
 import { namer } from './namer.js';
 import { plainText } from './book.js';
 import { peopleOf, teamName } from './names.js';
@@ -81,6 +82,8 @@ export type SharedAccountView = {
   status: BookStatus;
   /** False for somebody who has left, and for somebody whose joining is not finished. */
   isMember: boolean;
+  /** True after the first withdrawal without the services. Then the account neither pays nor changes, its address must not be shown for payments, and the rest of the money leaves the same way. */
+  isClosed: boolean;
   /** False while the pool shows an operation this device has not seen. Then nothing can be signed. */
   isUpToDate: boolean;
   team: SharedAccountTeam | undefined;
@@ -224,6 +227,7 @@ export function viewAccount(
     names: Object.fromEntries(peopleOf(book)),
     status: book.status,
     isMember: state.now !== undefined,
+    isClosed: isClosed(book),
     isUpToDate: known.isUpToDate,
     team: viewTeam(runtime, book, state.now),
     balances: state.now ? balances(state) : [],

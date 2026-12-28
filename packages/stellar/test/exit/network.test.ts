@@ -127,6 +127,46 @@ const signedBy = async (signers: Keypair[]) => {
   return signed;
 };
 
+/** The pool knows these nullifiers and is asked about one at a time. */
+const usedUp = (...used: number[]) => {
+  simulate.mockImplementation(async (question) => {
+    const text = Buffer.from(question.toXdr(), 'base64').toString('hex');
+    const isUsed = used.some((byte) => text.includes(bytes(byte)));
+    const result = { auth: [], retval: xdr.ScVal.scvBool(isUsed) };
+    return { ...(accepted as object), result } as never;
+  });
+};
+
+describe('check of a copy', () => {
+  it('tells a closed account from an outdated copy', async () => {
+    usedUp();
+    expect(await network.checkCopy(copy)).toEqual({
+      parts: copy.parts,
+      isOutdated: false,
+      isClosed: false,
+    });
+    usedUp(1);
+    expect(await network.checkCopy(copy)).toEqual({
+      parts: [copy.parts[1]],
+      isOutdated: false,
+      isClosed: true,
+    });
+    usedUp(1, 9);
+    expect(await network.checkCopy(copy)).toMatchObject({
+      isOutdated: true,
+      isClosed: false,
+    });
+  });
+
+  it('believes a copy that was made after the account was closed', async () => {
+    usedUp();
+    expect(await network.checkCopy({ ...copy, isClosed: true })).toMatchObject({
+      parts: copy.parts,
+      isClosed: true,
+    });
+  });
+});
+
 describe('sending of an exit', () => {
   it('sends one transaction for each part', async () => {
     const seen: string[] = [];

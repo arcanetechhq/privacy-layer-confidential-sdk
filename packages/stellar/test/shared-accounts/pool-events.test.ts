@@ -1,4 +1,4 @@
-import { nativeToScVal, type rpc } from '@stellar/stellar-sdk';
+import { Address, Keypair, nativeToScVal, type rpc } from '@stellar/stellar-sdk';
 import { describe, expect, it } from 'vitest';
 import type { StellarRpcServer } from '../../src/rpc/server.js';
 import { createPoolEventReader } from '../../src/shared-accounts/stellar/pool-events.js';
@@ -73,6 +73,34 @@ describe('pool events', () => {
       time: Date.UTC(2027, 0, 1),
       txHash: 'tx-7',
     });
+  });
+
+  it('reads withdrawals without the services, and asks for no transaction of theirs', async () => {
+    const { server } = nodeAt({ latest: 5 });
+    const { getEvents } = server;
+    const account = Keypair.random().publicKey();
+    server.getEvents = async (request) => ({
+      ...(await getEvents(request)),
+      events: [
+        {
+          txHash: 'exit',
+          ledgerClosedAt: '2027-01-01T00:00:00Z',
+          topic: [
+            nativeToScVal('shared_withdrawn', { type: 'symbol' }),
+            new Address(account).toScVal(),
+            new Address(Keypair.random().publicKey()).toScVal(),
+            new Address(POOL).toScVal(),
+          ],
+          value: nativeToScVal({ amount: 5n, nullifier: field(9) }),
+        },
+      ] as never,
+    });
+    server.getTransaction = () => Promise.reject(new Error('not needed'));
+    const { exits, notes } = await createPoolEventReader(server, POOL).read();
+    expect(notes).toEqual([]);
+    expect(exits).toEqual([
+      { account, nullifier: BigInt(`0x${field(9).toString('hex')}`) },
+    ]);
   });
 
   it('loses nothing when the node fails in the middle of a page', async () => {

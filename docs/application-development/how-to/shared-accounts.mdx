@@ -188,6 +188,7 @@ After the member has read the warnings, call `approve()` with `{ warningsRead: t
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | `merge_first`           | Merge, then pay                                                                      |
 | `account_is_behind`     | Ask another member to open the account, then `sync()`                                |
+| `account_closed`        | Withdraw the rest without the services, then create a new account                    |
 | `payee_changed`         | The recipient's private address is not the one in the request. Prepare a new request |
 | `fee_changed`           | Prepare a new request                                                                |
 | `member_not_registered` | Ask the member to register a private address                                         |
@@ -231,6 +232,25 @@ python3 -m http.server 8080
   key of the account stay on the network forever. Withdraw everything, then open a new
   account.
 </Warning>
+
+## Close the account after such a withdrawal
+
+The first withdrawal without the services closes the account. `isClosed` becomes true for every member, and open requests get the status `closed`. `pay()`, `merge()`, `changeTeam()`, `confirm()`, `approve()`, and `send()` throw `account_closed`.
+
+```tsx
+const [current] = await accounts.sync();
+if (current?.isClosed) {
+  showClosed(current.balances);
+}
+```
+
+- Hide the address: nobody should pay to a closed account.
+- Show `balances` and remind the members to withdraw the rest. Money that still arrives appears there too.
+- Call `exportCopy()` for a new copy, and withdraw with the page again.
+
+The contract does not know that the account is closed. Only applications built with this SDK keep to it.
+
+## Build the withdrawal into your application
 
 To build the same steps into your application, or to use another wallet, call the functions of the page:
 

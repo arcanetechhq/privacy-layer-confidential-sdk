@@ -5,7 +5,7 @@ import {
   type Book,
   type Runtime,
 } from './book.js';
-import { itemsOf, post } from './channels.js';
+import { reportExit, takeExits } from './closing.js';
 import {
   core,
   type PlacedNote,
@@ -13,7 +13,8 @@ import {
   type PublishedOperation,
 } from './core.js';
 import type { PoolSnapshot } from './ports.js';
-import { takeReceipts, withReceipt } from './receipts.js';
+import { takeReceipts } from './receipts.js';
+import { passConfirmations, report } from './reporting.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
 import { readState, type AccountState } from './state.js';
 
@@ -164,79 +165,6 @@ async function checkSpent(
   return !(await isSpent(core.recordOf(account, state.record)));
 }
 
-/** Tells the others what the network will forget. */
-async function report(
-  runtime: Runtime,
-  book: Book,
-  state: AccountState,
-): Promise<void> {
-  const { now } = state;
-  if (!now) {
-    return;
-  }
-  const spenders = recordSpenders(book, scanBook(runtime, book));
-  for (const operation of book.operations) {
-    const key = operationKey(operation);
-    const targets = new Set([
-      now.team.hash,
-      spenders.get(recordNullifier(operation)) ?? now.team.hash,
-    ]);
-    for (const entry of book.teams.filter(({ team }) => targets.has(team.hash))) {
-      const isKnown = itemsOf(book, entry.team.hash).some(
-        ({ message }) =>
-          message.kind === 'operation' && operationKey(message.operation) === key,
-      );
-      if (!isKnown) {
-        await post(runtime, entry, {
-          kind: 'operation',
-          operation,
-          ...withReceipt(book, operation.at),
-        });
-      }
-    }
-  }
-  const told = new Set(
-    itemsOf(book, now.team.hash).flatMap(({ message }) =>
-      message.kind === 'incoming' ? [message.note.index] : [],
-    ),
-  );
-  for (const { published } of book.incoming) {
-    if (!told.has(published.index)) {
-      await post(runtime, now, {
-        kind: 'incoming',
-        note: published,
-        ...withReceipt(book, published.index),
-      });
-    }
-  }
-}
-
-/** A newcomer confirms in the channel of the next team. Those who leave do not see it, so somebody passes it on. */
-async function passConfirmations(
-  runtime: Runtime,
-  book: Book,
-  { now, requests }: AccountState,
-): Promise<void> {
-  if (!now) {
-    return;
-  }
-  const here = new Set(
-    itemsOf(book, now.team.hash).flatMap(({ message }) =>
-      message.kind === 'confirmation' ? [message.confirmation.S] : [],
-    ),
-  );
-  for (const { message, team } of book.items) {
-    if (message.kind !== 'confirmation' || team === now.team.hash) {
-      continue;
-    }
-    const isOpen = requests.get(message.request)?.status === 'open';
-    if (isOpen && !here.has(message.confirmation.S)) {
-      await post(runtime, now, message);
-      here.add(message.confirmation.S);
-    }
-  }
-}
-
 /** `complete` is false when the account did something this person cannot see. Then nothing may be signed or sent. */
 export async function syncPool(
   runtime: Runtime,
@@ -252,8 +180,13 @@ export async function syncPool(
   takePoolNotes(book, snapshot);
   takeHanded(book, snapshot);
   takeReceipts(book, snapshot);
-  const complete = await checkSpent(runtime, book, readState(runtime, book));
+  const before = readState(runtime, book);
+  const complete = await checkSpent(runtime, book, before);
+  // Those outside the team in force do not see its operations.
+  const seesAll = complete && before.record !== undefined;
+  await takeExits(runtime, book, snapshot, seesAll);
   const state = readState(runtime, book);
+  await reportExit(runtime, book, state);
   await report(runtime, book, state);
   await passConfirmations(runtime, book, state);
   return { complete };

@@ -22,7 +22,8 @@ const WARNINGS: Record<DestinationWarning, string> = {
 const ALWAYS = [
   'This cannot be undone. Compare the destination with its owner by phone or in person.',
   'If the destination is an exchange that asks for a memo, stop. This withdrawal has no memo, so the exchange may not credit the money.',
-  'The withdrawal is public. The members, the threshold, the amounts and the key of the account stay on the network forever. Do not use this account again.',
+  'The withdrawal is public. The members, the threshold, the amounts and the key of the account stay on the network forever.',
+  'The first withdrawal closes the account for good: no more payments, no changes of the team, no new money to its address. Withdraw everything and open a new account. Money that still arrives can be withdrawn here with a new copy.',
   'Everyone who paid this account will be able to see when their payment was spent, also in the past.',
 ];
 
@@ -47,7 +48,10 @@ async function send(request: ExitRequest, network: ExitNetwork): Promise<void> {
     tell(`Withdrawn: ${sent} of ${total}.`, 'busy');
   });
   const rest = sent < total ? ' The other parts had left before.' : '';
-  tell(`Everything in this request is withdrawn.${rest}`, 'done');
+  tell(
+    `Everything in this request is withdrawn.${rest} The account is closed now. Do not send money to its address. If some still arrives, withdraw it here with a new copy.`,
+    'done',
+  );
 }
 
 async function sign(request: ExitRequest, network: ExitNetwork): Promise<void> {

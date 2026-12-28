@@ -47,6 +47,8 @@ export type ExitCopy = {
   threshold: number;
   /** Hex. The pool knows it once the account made another operation, and then this copy is outdated. */
   recordNullifier: string;
+  /** Money had already left without the services when this copy was made. */
+  isClosed?: boolean;
   parts: ExitPart[];
   /** Everything else about the account. The exit does not use it. */
   secrets: string;

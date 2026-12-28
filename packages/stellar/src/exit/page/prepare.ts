@@ -6,6 +6,8 @@ import { describeMoney } from './money.js';
 import { showReview } from './review.js';
 
 const HOURS = 24;
+const CLOSED =
+  'Money already left this account this way, so the account is closed. Do not send anything to its address. Withdraw the rest here, and open a new account.';
 
 function form(
   copy: ExitCopy,
@@ -44,7 +46,7 @@ function form(
 
 /** What is in the copy and what of it is still in the pool. */
 export async function showPrepare(copy: ExitCopy, network: ExitNetwork): Promise<void> {
-  const { parts, isOutdated } = await network.checkCopy(copy);
+  const { parts, isOutdated, isClosed } = await network.checkCopy(copy);
   const money = await describeMoney(
     network,
     parts.map(({ asset, amount }) => ({ asset, amount: BigInt(amount) })),
@@ -55,6 +57,7 @@ export async function showPrepare(copy: ExitCopy, network: ExitNetwork): Promise
           'The account was used after this copy was made. Money received or left over since then is not here. After a change of the team, only a newer copy works.',
         ]
       : []),
+    ...(isClosed ? [CLOSED] : []),
     ...(parts.length === 0 ? ['Everything in this copy was already spent.'] : []),
   ];
   show(

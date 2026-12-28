@@ -39,6 +39,7 @@ export class Network {
   leaves: bigint[] = [];
   operations: Operation[] = [];
   notes: Note[] = [];
+  exits: { account: string; nullifier: bigint }[] = [];
   receipts = new Map<number, { time: number; txHash: string }>();
   spent = new Set<bigint>();
   registry = new Map<string, Entry>();
@@ -73,6 +74,7 @@ export class Network {
         ),
       operations: [...this.operations],
       notes: [...this.notes],
+      exits: [...this.exits],
       receipts: new Map(this.receipts),
     };
   }
@@ -128,10 +130,17 @@ export class Network {
     return { txHash: `tx-${at}` };
   }
 
+  /** One note leaves by the open exit: the pool uses up the note and nothing else. */
+  exit(account: string, nullifier: bigint): void {
+    this.spent.add(nullifier);
+    this.exits.push({ account, nullifier });
+  }
+
   /** Public nodes keep operations and notes for a few days only. */
   forget(): void {
     this.operations = [];
     this.notes = [];
+    this.exits = [];
     this.receipts = new Map();
   }
 
