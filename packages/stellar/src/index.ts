@@ -78,6 +78,7 @@ export { SharedAccountExchangeError } from './shared-accounts/exchange.js';
 export type { SharedAccountsService } from './shared-accounts/service.js';
 export type { NewAccountIntent } from './shared-accounts/creation.js';
 export type { PaymentIntent, RequestSummary } from './shared-accounts/requests.js';
+export type { Receipt as SharedAccountReceipt } from './shared-accounts/receipts.js';
 export type { TeamChangeIntent } from './shared-accounts/team-change.js';
 export type {
   SharedAccountFee,
@@ -86,6 +87,8 @@ export type {
   SharedAccountSubmission,
 } from './shared-accounts/ports.js';
 export type {
+  SharedAccountBalance,
+  SharedAccountDeposit,
   SharedAccountMember,
   SharedAccountRequest,
   SharedAccountTeam,

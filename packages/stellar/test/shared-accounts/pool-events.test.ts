@@ -12,6 +12,7 @@ const events = (from: number, to: number) =>
     .filter((ledger) => ledger % 7 === 0)
     .map((ledger) => ({
       txHash: `tx-${ledger}`,
+      ledgerClosedAt: '2027-01-01T00:00:00Z',
       topic: [
         nativeToScVal('audit', { type: 'symbol' }),
         nativeToScVal('output_note', { type: 'symbol' }),
@@ -66,8 +67,12 @@ describe('pool events', () => {
     clock.latest = 50;
     const second = await reader.read();
     expect(second.notes).toHaveLength(7);
-    expect(new Set(second.notes.map(({ leaf }) => leaf)).size).toBe(7);
-    expect(second.notes[0]!.ciphertext).toHaveLength(2);
+    expect(new Set(second.notes.map(({ note }) => note.leaf)).size).toBe(7);
+    expect(second.notes[0]!.note.ciphertext).toHaveLength(2);
+    expect(second.notes[0]!.receipt).toEqual({
+      time: Date.UTC(2027, 0, 1),
+      txHash: 'tx-7',
+    });
   });
 
   it('loses nothing when the node fails in the middle of a page', async () => {

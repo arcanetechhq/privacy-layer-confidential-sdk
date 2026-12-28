@@ -6,12 +6,15 @@ import {
   type FormerTeam,
   type Pair,
   type PlacedNote,
+  type PublishedOperation,
   type TeamRecord,
 } from './core.js';
 import { requestId, type ChangeMessage, type PaymentMessage } from './messages.js';
+import { recordNullifier, recordSpenders, scanBook } from './scan.js';
 
 export type RequestStatus =
-  'open' | 'done' | 'cancelled' | 'expired' | 'outdated' | 'invalid';
+  /** `declined`: too few members are left to approve it. */
+  'open' | 'done' | 'cancelled' | 'declined' | 'expired' | 'outdated' | 'invalid';
 
 export type RequestState = {
   message: PaymentMessage | ChangeMessage;
@@ -19,6 +22,10 @@ export type RequestState = {
   /** Teams in whose channel the request already is. */
   teams: Set<bigint>;
   status: RequestStatus;
+  /** Set when the pool has taken the request. */
+  operation?: PublishedOperation;
+  /** Whose approvals count: the team that sent it, before that the team in force. */
+  team: TeamEntry | undefined;
   approvals: sharedAccount.Signature[];
   confirmations: sharedAccount.Confirmation[];
   declinedBy: Pair[];
@@ -34,33 +41,6 @@ export type AccountState = {
   history: FormerTeam[];
   requests: Map<bigint, RequestState>;
 };
-
-function knownAssets(runtime: Runtime, book: Book): Pair[] {
-  const assets = new Map(runtime.assets.map((asset) => [asset.join(','), asset]));
-  for (const { note } of book.incoming) {
-    assets.set(note.asset.join(','), note.asset);
-  }
-  for (const note of book.handed) {
-    assets.set(note.asset.join(','), note.asset);
-  }
-  return [...assets.values()];
-}
-
-export const scanBook = (
-  runtime: Runtime,
-  book: Book,
-  operations = book.operations,
-): sharedAccount.ScanResult =>
-  core.scan(
-    book.account,
-    book.teams.map(({ team }) => team),
-    operations,
-    {
-      assets: knownAssets(runtime, book),
-      handed: book.handed,
-      spent: book.spent,
-    },
-  );
 
 function formerTeams(book: Book, scanned: sharedAccount.ScanResult): FormerTeam[] {
   const former = new Map<bigint, FormerTeam>();
@@ -100,6 +80,7 @@ function collectRequests(book: Book): Map<bigint, RequestState> {
       author: from,
       teams: new Set([team]),
       status: message.request.id === requestId(message) ? 'open' : 'invalid',
+      team: undefined,
       approvals: [],
       confirmations: [],
       declinedBy: [],
@@ -172,6 +153,27 @@ function goodApprovals(
   return [...good.values()];
 }
 
+function operationOf(
+  book: Book,
+  { message }: RequestState,
+): PublishedOperation | undefined {
+  const mark = core.markOf(book.account, message.request.id);
+  const place = core.SHARED_SIGNAL.payment;
+  return book.operations.find(({ signals }) => signals[place] === mark);
+}
+
+/** Somebody who declined and approved later counts as approving. */
+function canBeApproved({ team, approvals, declinedBy }: RequestState): boolean {
+  if (!team) {
+    return true;
+  }
+  const signers = approvals.map(({ pub }) => pub);
+  const left = team.team.pubs.filter(
+    (pub) => core.inTeam(signers, pub) || !core.inTeam(declinedBy, pub),
+  );
+  return BigInt(left.length) >= team.team.threshold;
+}
+
 function statusOf(
   runtime: Runtime,
   book: Book,
@@ -179,9 +181,7 @@ function statusOf(
   record: AccountState['record'],
 ): RequestStatus {
   const { message, status } = request;
-  const mark = core.markOf(book.account, message.request.id);
-  const place = core.SHARED_SIGNAL.payment;
-  if (book.operations.some(({ signals }) => signals[place] === mark)) {
+  if (request.operation) {
     return 'done';
   }
   if (status !== 'open') {
@@ -194,7 +194,10 @@ function statusOf(
     message.kind === 'change' &&
     record !== undefined &&
     message.request.record !== core.recordOf(book.account, record);
-  return outdated ? 'outdated' : 'open';
+  if (outdated) {
+    return 'outdated';
+  }
+  return canBeApproved(request) ? 'open' : 'declined';
 }
 
 export function readState(runtime: Runtime, book: Book): AccountState {
@@ -214,9 +217,18 @@ export function readState(runtime: Runtime, book: Book): AccountState {
   );
   const requests = collectRequests(book);
   addAnswers(book, requests);
+  const spenders = recordSpenders(book, scanned);
   for (const request of requests.values()) {
+    const operation = operationOf(book, request);
+    if (operation) {
+      request.operation = operation;
+      const sender = spenders.get(recordNullifier(operation));
+      request.team = book.teams.find(({ team }) => team.hash === sender);
+    } else {
+      request.team = now;
+    }
+    request.approvals = request.team ? goodApprovals(book, request, request.team) : [];
     request.status = statusOf(runtime, book, request, record);
-    request.approvals = now ? goodApprovals(book, request, now) : [];
   }
   return {
     record,

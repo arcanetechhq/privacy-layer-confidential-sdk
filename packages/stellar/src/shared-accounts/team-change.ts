@@ -10,6 +10,7 @@ import {
 } from './core.js';
 import { accountAddress, invite, lookupAll, requireMembers } from './members.js';
 import { requestId, type ChangeMessage, type JoinMessage } from './messages.js';
+import { peopleOf, teamName, type People } from './names.js';
 import type { PoolSnapshot } from './ports.js';
 import { SharedAccountError } from './errors.js';
 import { newDeadline } from './requests.js';
@@ -20,6 +21,8 @@ export type TeamChangeIntent = {
   members: readonly string[];
   threshold: number;
   expiresAt: number;
+  /** Names the whole team sees, by wallet address. */
+  names?: Readonly<Record<string, string>>;
 };
 
 type InForce = AccountState & {
@@ -74,12 +77,13 @@ async function sealedSecrets(
 const joinMessage = async (
   book: Book,
   state: InForce,
-  name: string,
+  names: People,
 ): Promise<Omit<JoinMessage, 'change'>> => ({
   kind: 'join',
   address: await accountAddress(book.account),
   invitation: core.joinInvitation(book.account, state.record, state.history),
-  name,
+  name: teamName(book),
+  people: [...peopleOf(book), ...names],
 });
 
 async function membersToBe(
@@ -101,7 +105,7 @@ export async function proposeTeam(
   runtime: Runtime,
   book: Book,
   known: AccountState,
-  intent: TeamChangeIntent & { name: string },
+  intent: TeamChangeIntent,
 ): Promise<bigint> {
   const state = requireInForce(known);
   const entries = await membersToBe(runtime, intent.members);
@@ -116,6 +120,7 @@ export async function proposeTeam(
     id: requestId(deadline),
   });
   const { members } = intent;
+  const names = Object.entries(intent.names ?? {});
   const isIn = ({ pub }: RegistryEntry) => core.inTeam(state.now.team.pubs, pub);
   const publicChange: ChangeMessage = {
     kind: 'change',
@@ -132,12 +137,15 @@ export async function proposeTeam(
   if (newcomers.length > 0) {
     const next = { team, members, after: 0 };
     await post(runtime, next, {
-      ...(await joinMessage(book, state, intent.name)),
+      ...(await joinMessage(book, state, names)),
       change: { ...publicChange, request },
     });
     await post(runtime, next, publicChange);
   }
   await post(runtime, state.now, publicChange);
+  if (names.length > 0) {
+    await post(runtime, state.now, { kind: 'people', people: names });
+  }
   await invite(runtime, team, newcomers);
   return request.id;
 }

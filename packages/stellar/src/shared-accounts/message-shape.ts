@@ -1,5 +1,6 @@
 import { core } from './core.js';
 import type { SharedMessage } from './messages.js';
+import { isReceipt } from './receipts.js';
 
 const isNumber = (value: unknown): value is bigint => typeof value === 'bigint';
 const isPlace = (value: unknown): boolean =>
@@ -41,6 +42,9 @@ function isChange(message: Of<'change'>): boolean {
 }
 
 function isPublished(message: Of<'operation'> | Of<'incoming'>): boolean {
+  if (message.receipt !== undefined && !isReceipt(message.receipt)) {
+    return false;
+  }
   if (message.kind === 'operation') {
     const { signals, at } = message.operation;
     return areNumbers(signals, core.SHARED_SIGNAL.count) && isPlace(at);
@@ -76,6 +80,7 @@ const CHECKS: Checks = {
   welcome: always,
   join: always,
   rename: always,
+  people: always,
   opened: always,
 };
 

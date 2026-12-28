@@ -321,6 +321,12 @@ describe('false messages of a member', { timeout: PATIENCE }, () => {
       { kind: 'change', request: { payouts: [] } },
       { kind: 'operation', operation: { signals: [1n], at: -1 } },
       { kind: 'surprise' },
+      { kind: 'people', people: [['a'], 'b', [1, 'c']] },
+      {
+        kind: 'incoming',
+        note: network.notes[0],
+        receipt: { time: Number.NaN, txHash: '<b>' },
+      },
     ];
     for (const message of broken) {
       await say(message as never);
@@ -329,7 +335,12 @@ describe('false messages of a member', { timeout: PATIENCE }, () => {
       await channelSeed(evil.book.teams[0]!.team.epochSecret),
     );
     await network.exchange().append(channel, Uint8Array.from([1, 2, 3]));
-    expect(await look()).toMatchObject({ isUpToDate: true, requests: [] });
+    expect(await look()).toMatchObject({
+      isUpToDate: true,
+      requests: [],
+      names: {},
+      deposits: [{ receipt: { txHash: 'tx-0' } }],
+    });
   });
 
   it('cannot invite to a changed account', async () => {
@@ -349,7 +360,7 @@ describe('false messages of a member', { timeout: PATIENCE }, () => {
     await post(
       runtime,
       { team, members, after: 0 },
-      { kind: 'welcome', address, invitation, members, name: 'Board' },
+      { kind: 'welcome', people: [], address, invitation, members, name: 'Board' },
     );
     const { invite } = await import('../../src/shared-accounts/members.js');
     await invite(runtime, team, [network.registry.get(shop.address)!]);
@@ -489,7 +500,7 @@ describe('a fee', { timeout: PATIENCE }, () => {
     await good.approve(id, requestKey);
     await good.send(id, requestKey);
     const { balances } = await look();
-    expect(balances).toEqual([{ asset: USDC, amount: 88n, parts: 1 }]);
+    expect(balances).toMatchObject([{ asset: USDC, amount: 88n, parts: 1 }]);
     const greedy = await payment();
     await say(greedy);
     await expect(good.approve(id, idOf(greedy))).rejects.toMatchObject({

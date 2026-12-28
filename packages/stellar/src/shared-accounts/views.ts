@@ -1,6 +1,9 @@
 import type { Book, BookStatus, Runtime, TeamEntry } from './book.js';
 import { plainText } from './book.js';
+import { peopleOf, teamName } from './names.js';
 import { contractFromPair, fieldHex, samePoint, type Pair } from './core.js';
+import { withReceipt, type Receipt } from './receipts.js';
+import { largest, total } from './note-choice.js';
 import { summarize, type RequestSummary } from './requests.js';
 import type { AccountState, RequestState, RequestStatus } from './state.js';
 
@@ -30,6 +33,7 @@ export type SharedAccountRequest = {
   summary: RequestSummary;
   /** Only for a team change. */
   newTeam?: { members: string[]; threshold: number };
+  /** For a request with the status `done`: the members who approved it then. */
   approvedBy: string[];
   approvalsNeeded: number;
   /** Members of the next team who have confirmed that they hold its secrets. */
@@ -38,13 +42,35 @@ export type SharedAccountRequest = {
   canConfirm: boolean;
   canApprove: boolean;
   canSend: boolean;
+  /** Only for a request with the status `done`, and only when a member saw it in time. */
+  receipt?: Receipt;
+};
+
+export type SharedAccountBalance = {
+  asset: string;
+  amount: bigint;
+  /** Into how many parts the money is split. */
+  parts: number;
+  /** The most one request can spend, fee included. For more, merge parts first. */
+  spendableAtOnce: bigint;
+};
+
+export type SharedAccountDeposit = {
+  asset: string;
+  amount: bigint;
+  /** Missing when nobody opened the account while the network remembered the payment. */
+  receipt?: Receipt;
 };
 
 export type SharedAccountView = {
   id: string;
   /** Stellar address. Anybody can pay to it privately. */
   address: string;
+  /** The own name of this person for the account, or the name the team gave it. */
   name: string;
+  teamName: string;
+  /** Names the team gave to people, by wallet address. The names in the own contacts are more reliable. */
+  names: Readonly<Record<string, string>>;
   /** `new` until this person adds or hides the account. */
   status: BookStatus;
   /** False for somebody who has left, and for somebody whose joining is not finished. */
@@ -52,10 +78,12 @@ export type SharedAccountView = {
   /** False while the pool shows an operation this device has not seen. Then nothing can be signed. */
   isUpToDate: boolean;
   team: SharedAccountTeam | undefined;
-  balances: { asset: string; amount: bigint; parts: number }[];
+  balances: SharedAccountBalance[];
   /** Payments that can never be spent, because their sender made them wrong. */
   unreadablePayments: number;
   requests: SharedAccountRequest[];
+  /** Payments to the account, in the order of the pool. */
+  deposits: SharedAccountDeposit[];
 };
 
 const addressOf = (entry: TeamEntry | undefined, pub: Pair): string | undefined => {
@@ -146,32 +174,36 @@ function viewRequest(
         }
       : {}),
     approvedBy: names(request.approvals.map(({ pub }) => pub)),
-    approvalsNeeded: Number(state.now?.team.threshold ?? 0n),
+    approvalsNeeded: Number(request.team?.team.threshold ?? 0n),
     confirmedBy: names(request.confirmations.map(({ pub }) => pub)),
     declinedBy: names(request.declinedBy),
     ...actionsOf(runtime, book, state, request),
+    ...(request.operation ? withReceipt(book, request.operation.at) : {}),
   };
 }
 
-function balances({ money }: AccountState): SharedAccountView['balances'] {
-  const totals = new Map<string, { asset: string; amount: bigint; parts: number }>();
+const deposits = (book: Book): SharedAccountDeposit[] =>
+  book.incoming
+    .map(({ note }) => note)
+    .toSorted((a, b) => a.index - b.index)
+    .map(({ asset, value, index }) => ({
+      asset: contractFromPair(asset),
+      amount: value,
+      ...withReceipt(book, index),
+    }));
+
+function balances({ money }: AccountState): SharedAccountBalance[] {
+  const byAsset = new Map<string, bigint[]>();
   for (const note of money) {
     const asset = contractFromPair(note.asset);
-    const known = totals.get(asset) ?? { asset, amount: 0n, parts: 0 };
-    totals.set(asset, {
-      asset,
-      amount: known.amount + note.value,
-      parts: known.parts + 1,
-    });
+    byAsset.set(asset, [...(byAsset.get(asset) ?? []), note.value]);
   }
-  return [...totals.values()];
-}
-
-function currentName(book: Book): string {
-  const renamed = book.items.findLast(({ message }) => message.kind === 'rename');
-  return renamed?.message.kind === 'rename'
-    ? plainText(renamed.message.name)
-    : book.name;
+  return [...byAsset].map(([asset, values]) => ({
+    asset,
+    amount: total(values),
+    parts: values.length,
+    spendableAtOnce: total(largest(values)),
+  }));
 }
 
 export function viewAccount(
@@ -183,7 +215,9 @@ export function viewAccount(
   return {
     id: fieldHex(book.account.id),
     address: known.address,
-    name: currentName(book),
+    name: book.ownName ?? teamName(book),
+    teamName: teamName(book),
+    names: Object.fromEntries(peopleOf(book)),
     status: book.status,
     isMember: state.now !== undefined,
     isUpToDate: known.isUpToDate,
@@ -193,5 +227,6 @@ export function viewAccount(
     requests: [...state.requests.values()].map((request) =>
       viewRequest(runtime, book, state, request),
     ),
+    deposits: state.now ? deposits(book) : [],
   };
 }

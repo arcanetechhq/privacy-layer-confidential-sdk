@@ -9,11 +9,13 @@ export type NewAccountIntent = {
   /** Wallet addresses, the own one among them. Each needs a private address. */
   members: readonly string[];
   threshold: number;
+  /** Names the whole team sees, by wallet address. */
+  names?: Readonly<Record<string, string>>;
 };
 
 export async function newAccount(
   runtime: Runtime,
-  { name, members, threshold }: NewAccountIntent,
+  { name, members, threshold, names = {} }: NewAccountIntent,
 ): Promise<Book> {
   const entries = await requireMembers(runtime, members);
   const pubs = entries.map(({ pub }) => pub);
@@ -24,7 +26,7 @@ export async function newAccount(
     const team = core.openTeam(pubs, threshold);
     const account = core.createAccount(team, runtime.pool);
     return {
-      ...newBook(account, { team, members }, { name }),
+      ...newBook(account, { team, members }, { name, people: Object.entries(names) }),
       status: 'added',
       unfinished: true,
     };

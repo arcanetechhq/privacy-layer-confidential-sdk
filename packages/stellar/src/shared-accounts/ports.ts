@@ -1,5 +1,6 @@
 import type { PublishedNote, PublishedOperation, RegistryEntry } from './core.js';
 import type { SharedAccountExchange } from './exchange.js';
+import type { Receipt } from './receipts.js';
 import type { SharedKey } from './secrets.js';
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 
@@ -12,6 +13,8 @@ export type PoolSnapshot = {
   operations: readonly PublishedOperation[];
   /** Notes published by any operation that the network still remembers. */
   notes: readonly PublishedNote[];
+  /** Dates and transactions of the operations and notes, by place in the pool. */
+  receipts: ReadonlyMap<number, Receipt>;
 };
 
 export interface SharedAccountPool {

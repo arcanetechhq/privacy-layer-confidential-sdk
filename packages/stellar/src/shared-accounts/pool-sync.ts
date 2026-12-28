@@ -13,24 +13,12 @@ import {
   type PublishedOperation,
 } from './core.js';
 import type { PoolSnapshot } from './ports.js';
-import { readState, scanBook, type AccountState } from './state.js';
+import { takeReceipts, withReceipt } from './receipts.js';
+import { recordNullifier, recordSpenders, scanBook } from './scan.js';
+import { readState, type AccountState } from './state.js';
 
 const NULLIFIERS = 4;
 const OUTPUTS = 4;
-const RECORD_NULLIFIER = 2;
-
-/** Which team held the record that each nullifier spends. */
-function recordSpenders(runtime: Runtime, book: Book): Map<bigint, bigint> {
-  const { account } = book;
-  const spenders = new Map([[core.recordOf(account), account.genesis.hash]]);
-  for (const record of scanBook(runtime, book).records) {
-    spenders.set(core.recordOf(account, record), record.policy.hash);
-  }
-  return spenders;
-}
-
-const recordNullifier = ({ signals }: PublishedOperation): bigint =>
-  signals[RECORD_NULLIFIER] ?? 0n;
 
 function takePoolOperations(
   runtime: Runtime,
@@ -40,7 +28,7 @@ function takePoolOperations(
   if (book.seen.teams !== book.teams.length) {
     book.seen.operations = 0;
   }
-  const spenders = recordSpenders(runtime, book);
+  const spenders = recordSpenders(book, scanBook(runtime, book));
   for (const operation of snapshot.operations) {
     if (operation.at < book.seen.operations) {
       continue;
@@ -186,7 +174,7 @@ async function report(
   if (!now) {
     return;
   }
-  const spenders = recordSpenders(runtime, book);
+  const spenders = recordSpenders(book, scanBook(runtime, book));
   for (const operation of book.operations) {
     const key = operationKey(operation);
     const targets = new Set([
@@ -199,7 +187,11 @@ async function report(
           message.kind === 'operation' && operationKey(message.operation) === key,
       );
       if (!isKnown) {
-        await post(runtime, entry, { kind: 'operation', operation });
+        await post(runtime, entry, {
+          kind: 'operation',
+          operation,
+          ...withReceipt(book, operation.at),
+        });
       }
     }
   }
@@ -210,7 +202,11 @@ async function report(
   );
   for (const { published } of book.incoming) {
     if (!told.has(published.index)) {
-      await post(runtime, now, { kind: 'incoming', note: published });
+      await post(runtime, now, {
+        kind: 'incoming',
+        note: published,
+        ...withReceipt(book, published.index),
+      });
     }
   }
 }
@@ -255,6 +251,7 @@ export async function syncPool(
   takePoolOperations(runtime, book, snapshot);
   takePoolNotes(book, snapshot);
   takeHanded(book, snapshot);
+  takeReceipts(book, snapshot);
   const complete = await checkSpent(runtime, book, readState(runtime, book));
   const state = readState(runtime, book);
   await report(runtime, book, state);

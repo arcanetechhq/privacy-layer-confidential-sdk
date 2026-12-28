@@ -2,7 +2,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fieldHex } from '../../src/shared-accounts/core.js';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
-import { EURC, Network, USDC } from './network.js';
+import { EURC, Network, TIME, USDC } from './network.js';
 import { Person, soon } from './person.js';
 
 let network: Network;
@@ -153,6 +153,12 @@ describe('shared account', { timeout: PATIENCE }, () => {
       network.pay(address, amount);
     }
     network.pay(address, 5n, { asset: EURC });
+    expect(await view(ann!)).toMatchObject({
+      balances: [
+        { asset: USDC, amount: 60n, parts: 3, spendableAtOnce: 50n },
+        { asset: EURC, amount: 5n, parts: 1, spendableAtOnce: 5n },
+      ],
+    });
     const requestId = await pay(ann!, people[3]!.address, 55n);
     await bob!.approve(id, requestId);
     await expect(bob!.send(id, requestId)).rejects.toMatchObject({
@@ -164,6 +170,112 @@ describe('shared account', { timeout: PATIENCE }, () => {
     await bob!.send(id, requestId);
     expect(await balance(ann!)).toBe(5n);
     expect(await balance(ann!, EURC)).toBe(5n);
+  });
+});
+
+describe('names and answers in a shared account', { timeout: PATIENCE }, () => {
+  it('has names from the team and an own name for each person', async () => {
+    const [ann, bob, , dan] = apps;
+    const [annAddress, bobAddress, , danAddress] = people.map(({ address: at }) => at);
+    const second = await ann!.create({
+      name: 'Two',
+      members: [annAddress!, bobAddress!],
+      threshold: 2,
+      names: { [bobAddress!]: 'Boris 12n' },
+    });
+    ({ id } = second);
+    await bob!.sync();
+    await bob!.setOwnName(id, 'Mine');
+    expect(await view(bob!)).toMatchObject({
+      name: 'Mine',
+      teamName: 'Two',
+      names: { [bobAddress!]: 'Boris 12n' },
+    });
+    await bob!.rename(id, 'Both');
+    expect(await view(ann!)).toMatchObject({ name: 'Both', teamName: 'Both' });
+    await bob!.setOwnName(id, ' ');
+    expect(await view(bob!)).toMatchObject({ name: 'Both' });
+    await bob!.changeTeam(id, {
+      members: [annAddress!, bobAddress!, danAddress!],
+      threshold: 2,
+      expiresAt: soon(),
+      names: { [danAddress!]: 'Dan' },
+    });
+    for (const app of [ann!, dan!]) {
+      expect(await view(app)).toMatchObject({
+        name: 'Both',
+        names: { [bobAddress!]: 'Boris 12n', [danAddress!]: 'Dan' },
+      });
+    }
+  });
+
+  it('closes a request when too few members are left to approve it', async () => {
+    const [ann, bob, eve] = apps;
+    network.pay(address, 100n);
+    const requestId = await pay(ann!, people[3]!.address, 10n);
+    await bob!.decline(id, requestId);
+    expect(await request(eve!, requestId)).toMatchObject({
+      status: 'open',
+      canApprove: true,
+      declinedBy: [people[1]!.address],
+    });
+    await eve!.decline(id, requestId);
+    expect(await request(bob!, requestId)).toMatchObject({
+      status: 'declined',
+      canApprove: false,
+    });
+    await expect(bob!.approve(id, requestId)).rejects.toMatchObject({
+      code: 'request_not_open',
+    });
+  });
+
+  it('lets a member who declined approve while the request is open', async () => {
+    const [ann, bob, eve] = apps;
+    network.pay(address, 100n);
+    const requestId = await pay(ann!, people[3]!.address, 10n);
+    await bob!.decline(id, requestId);
+    await bob!.approve(id, requestId);
+    await eve!.decline(id, requestId);
+    expect(await request(eve!, requestId)).toMatchObject({
+      status: 'open',
+      canSend: true,
+    });
+  });
+});
+
+describe('history of a shared account', { timeout: PATIENCE }, () => {
+  it('keeps dates, transactions and approvals after a team change and on a new device', async () => {
+    const [ann, bob, eve] = apps;
+    network.pay(address, 100n);
+    const requestId = await pay(ann!, people[3]!.address, 30n);
+    await bob!.approve(id, requestId);
+    const { txHash } = await bob!.send(id, requestId);
+    const change = await ann!.changeTeam(id, {
+      members: [0, 2].map((place) => people[place]!.address),
+      threshold: 2,
+      expiresAt: soon(),
+    });
+    await eve!.confirm(id, change);
+    await ann!.approve(id, change);
+    await eve!.approve(id, change);
+    await ann!.send(id, change);
+    await ann!.sync();
+    network.forget();
+    people[2]!.stored.clear();
+    const again = await people[2]!.start();
+    for (const app of [ann!, again]) {
+      const { deposits } = await view(app);
+      expect(deposits).toEqual([
+        { asset: USDC, amount: 100n, receipt: { time: TIME, txHash: 'tx-0' } },
+      ]);
+      expect(await request(app, requestId)).toMatchObject({
+        status: 'done',
+        author: people[0]!.address,
+        approvedBy: [people[0]!.address, people[1]!.address],
+        approvalsNeeded: 2,
+        receipt: { time: TIME + 2, txHash },
+      });
+    }
   });
 });
 

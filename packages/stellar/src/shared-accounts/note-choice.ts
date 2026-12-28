@@ -5,8 +5,14 @@ import { refusePayee } from './requests.js';
 
 const NOTES_PER_OPERATION = 2;
 
-const total = (notes: readonly PlacedNote[]): bigint =>
-  notes.reduce((sum, { value }) => sum + value, 0n);
+export const total = (values: readonly bigint[]): bigint =>
+  values.reduce((sum, value) => sum + value, 0n);
+const worth = (notes: readonly PlacedNote[]): bigint =>
+  total(notes.map(({ value }) => value));
+
+/** The parts one operation can spend at most. */
+export const largest = (values: readonly bigint[]): bigint[] =>
+  values.toSorted((a, b) => (a < b ? -1 : 1)).slice(-NOTES_PER_OPERATION);
 const byValue = (a: PlacedNote, b: PlacedNote): number => {
   if (a.value === b.value) {
     return a.index - b.index;
@@ -27,12 +33,12 @@ function chooseNotes(money: readonly PlacedNote[], needed: bigint): PlacedNote[]
   let best: PlacedNote[] | undefined;
   for (let low = 0, high = sorted.length - 1; low < high;) {
     const pair = [sorted[low]!, sorted[high]!];
-    const sum = total(pair);
+    const sum = worth(pair);
     if (sum < needed) {
       low += 1;
       continue;
     }
-    if (!best || sum < total(best)) {
+    if (!best || sum < worth(best)) {
       best = pair;
     }
     high -= 1;
@@ -40,7 +46,7 @@ function chooseNotes(money: readonly PlacedNote[], needed: bigint): PlacedNote[]
   if (best) {
     return best;
   }
-  throw total(sorted) >= needed
+  throw worth(sorted) >= needed
     ? new SharedAccountError(
         'merge_first',
         'The money is split into small parts. Merge two of them first.',

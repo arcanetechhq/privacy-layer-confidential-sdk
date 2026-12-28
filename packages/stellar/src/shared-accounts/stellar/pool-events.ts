@@ -4,6 +4,7 @@ import type { StellarRpcServer } from '../../rpc/server.js';
 import { SHARED_ACCOUNT_ZK_CONFIG_NONCE } from '../../transact/environment/zk-config-nonce.js';
 import { outputNoteFromEvent } from '../../transact/escrow/parse-output-note-events.js';
 import { core, hexToField, type PublishedNote } from '../core.js';
+import type { Receipt } from '../receipts.js';
 
 const PAGE_SIZE = 1000;
 const FIELD_HEX_LENGTH = 64;
@@ -16,8 +17,8 @@ type UnplacedNote = Omit<PublishedNote, 'index'>;
 
 export type PoolHistory = {
   /** Public signals of the operations of shared accounts. */
-  operations: bigint[][];
-  notes: UnplacedNote[];
+  operations: { signals: bigint[]; receipt: Receipt }[];
+  notes: { note: UnplacedNote; receipt: Receipt }[];
 };
 
 export type PoolEventReader = { read: () => Promise<PoolHistory> };
@@ -31,19 +32,28 @@ function readSignals(hex: string): bigint[] {
   );
 }
 
-function readNote(event: rpc.Api.EventResponse): UnplacedNote | undefined {
+const receiptOf = (event: rpc.Api.EventResponse): Receipt => ({
+  time: Date.parse(event.ledgerClosedAt),
+  txHash: event.txHash,
+});
+
+function readNote(event: rpc.Api.EventResponse): PoolHistory['notes'] {
   const note = outputNoteFromEvent(event.topic, event.value);
-  return (
-    note && {
-      leaf: hexToField(note.commitmentHashHex),
-      ephemeralKey: [
-        hexToField(note.createdEphemeralKey[0]),
-        hexToField(note.createdEphemeralKey[1]),
-      ],
-      ciphertext: note.ciphertext.map((limb) => hexToField(limb)),
-      tag: hexToField(note.tag),
-    }
-  );
+  if (!note) {
+    return [];
+  }
+  const [x, y] = note.createdEphemeralKey;
+  return [
+    {
+      note: {
+        leaf: hexToField(note.commitmentHashHex),
+        ephemeralKey: [hexToField(x), hexToField(y)],
+        ciphertext: note.ciphertext.map((limb) => hexToField(limb)),
+        tag: hexToField(note.tag),
+      },
+      receipt: receiptOf(event),
+    },
+  ];
 }
 
 async function readOperation(
@@ -72,12 +82,13 @@ const topic = (name: string): string =>
 async function readOperations(
   server: StellarRpcServer,
   events: readonly rpc.Api.EventResponse[],
-): Promise<bigint[][]> {
-  const operations: bigint[][] = [];
-  for (const txHash of new Set(events.map((event) => event.txHash))) {
+): Promise<PoolHistory['operations']> {
+  const operations: PoolHistory['operations'] = [];
+  const receipts = new Map(events.map((event) => [event.txHash, receiptOf(event)]));
+  for (const [txHash, receipt] of receipts) {
     const signals = await readOperation(server, txHash);
     if (signals?.length === core.SHARED_SIGNAL.count) {
-      operations.push(signals);
+      operations.push({ signals, receipt });
     }
   }
   return operations;
@@ -111,9 +122,9 @@ export function createPoolEventReader(
         const page = await nextPage();
         // Kept only when the whole page was read, so a failure half-way loses nothing.
         const operations = await readOperations(server, page.events);
-        const notes = page.events.map((event) => readNote(event));
+        const notes = page.events.flatMap((event) => readNote(event));
         history.operations.push(...operations);
-        history.notes.push(...notes.filter((note) => note !== undefined));
+        history.notes.push(...notes);
         const isEnd = page.cursor === cursor || reachesEnd(page);
         cursor = page.cursor;
         if (isEnd) {

@@ -61,6 +61,7 @@ const account = await accounts.create({
   name: 'Treasury',
   members: [walletAddress, borisAddress, veraAddress],
   threshold: 2,
+  names: { [borisAddress]: 'Boris', [veraAddress]: 'Vera' },
 });
 console.log(account.address);
 ```
@@ -73,6 +74,8 @@ if (invited) {
   await accounts.setStatus(invited.id, 'added');
 }
 ```
+
+`rename()` changes the name for the whole team. `setOwnName()` changes it only for the caller.
 
 If `create()` fails half-way, call `sync()` again. The creation continues from where it stopped.
 
@@ -113,7 +116,7 @@ const { txHash } = await accounts.send(account.id, requestId);
 
 ## Cancel and decline
 
-`cancel()` stops a request of the caller. `decline()` tells the others that the caller does not agree. Applications then neither sign nor send a cancelled request.
+`cancel()` stops a request of the caller. `decline()` tells the others that the caller does not agree. When too few members are left to approve, the request gets the status `declined`. Applications neither sign nor send a cancelled or declined request.
 
 <Warning>
   An approval cannot be taken back. A member with a changed application can still send a request that has enough approvals. To stop it for certain, change the team.
@@ -137,7 +140,7 @@ The address and the money stay. Those who leave no longer see new operations. Th
 
 ## Merge
 
-One payment spends at most two parts of a balance. When `pay()` throws `merge_first`, join two parts and pay again.
+One payment spends at most two parts of a balance. `balances[].spendableAtOnce` is the most one request can spend, fee included. For more, join two parts first. `send()` throws `merge_first` when a payment needs more than two parts.
 
 ```tsx
 const mergeId = await accounts.merge(account.id, {
@@ -147,6 +150,19 @@ const mergeId = await accounts.merge(account.id, {
 ```
 
 A merge needs the same approvals as a payment.
+
+## Show the history
+
+Requests with the status `done` keep who prepared and who approved them. `deposits` lists the payments to the account.
+
+```tsx
+const [current] = await accounts.sync();
+for (const { asset, amount, receipt } of current?.deposits ?? []) {
+  console.log(asset, amount, receipt?.time, receipt?.txHash);
+}
+```
+
+`receipt` holds the date and the transaction hash. It is missing when no member opened the account while the network remembered the operation. The members' applications tell it to each other, so do not use it as a proof.
 
 ## Handle refusals
 

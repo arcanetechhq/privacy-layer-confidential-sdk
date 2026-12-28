@@ -63,6 +63,18 @@ export class SharedAccountsService {
     });
   }
 
+  /** The name only this person sees. An empty name brings the name of the team back. */
+  setOwnName(accountId: string, name: string): Promise<void> {
+    return this.workspace.inTurn(async () => {
+      const book = this.workspace.book(accountId);
+      delete book.ownName;
+      if (name.trim()) {
+        book.ownName = name.trim();
+      }
+    });
+  }
+
+  /** The name everybody sees. */
   rename(accountId: string, name: string): Promise<void> {
     return this.change(accountId, async ({ state }) => {
       await post(this.runtime, teamInForce(state), { kind: 'rename', name });
@@ -89,8 +101,7 @@ export class SharedAccountsService {
     const { workspace, runtime } = this;
     return workspace.inTurn(async () => {
       const { book, state } = await workspace.open(accountId);
-      const { name } = await workspace.view(book);
-      const id = await proposeTeam(runtime, book, state, { ...intent, name });
+      const id = await proposeTeam(runtime, book, state, intent);
       const requestId = fieldHex(id);
       const next = await workspace.open(accountId);
       await confirmRequest(runtime, next, requestId);

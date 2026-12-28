@@ -10,7 +10,9 @@ import {
   type SharedAccount,
 } from './core.js';
 import type { JoinMessage, SharedMessage } from './messages.js';
+import type { People } from './names.js';
 import type { SharedAccountsConfig } from './ports.js';
+import type { Receipt } from './receipts.js';
 
 /** A team whose secrets this person holds, with the wallets of its members and the place in its channel. */
 export type TeamEntry = { team: OpenTeam; members: readonly string[]; after: number };
@@ -21,6 +23,10 @@ export type BookStatus = 'new' | 'added' | 'hidden';
 export type Book = {
   account: SharedAccount;
   name: string;
+  /** The name this person uses, instead of the name of the team. */
+  ownName?: string;
+  /** Names of the members, as told in the invitation. */
+  people: People;
   status: BookStatus;
   /** Created here and not yet registered or announced. */
   unfinished?: boolean;
@@ -37,6 +43,8 @@ export type Book = {
   spent: bigint[];
   /** Places of payments to the account that can never be spent. */
   unreadable: number[];
+  /** Dates and transactions, by place in the pool. */
+  receipts: (readonly [number, Receipt])[];
   /** What was already looked at in the pool. */
   seen: { operations: number; teams: number; notes: number };
 };
@@ -68,10 +76,15 @@ export async function createRuntime(config: SharedAccountsConfig): Promise<Runti
 export const newBook = (
   account: SharedAccount,
   entry: Omit<TeamEntry, 'after'>,
-  { name, joined }: { name: unknown; joined?: JoinMessage['invitation'] },
+  {
+    name,
+    joined,
+    people,
+  }: { name: unknown; joined?: JoinMessage['invitation']; people: People },
 ): Book => ({
   account,
   name: plainText(name),
+  people,
   status: 'new',
   ...(joined ? { joined } : {}),
   teams: [{ ...entry, after: 0 }],
@@ -81,6 +94,7 @@ export const newBook = (
   handed: [],
   spent: [],
   unreadable: [],
+  receipts: [],
   seen: { operations: 0, teams: 0, notes: 0 },
 });
 

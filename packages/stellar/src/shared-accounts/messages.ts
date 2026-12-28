@@ -9,6 +9,8 @@ import {
   type Signature,
 } from './core.js';
 import { isWellFormed } from './message-shape.js';
+import type { People } from './names.js';
+import type { Receipt } from './receipts.js';
 import { sha256, type Channel } from './secrets.js';
 
 /** The number of a request is a hash of these two, so nobody can move the deadline of a signed request. */
@@ -39,6 +41,7 @@ export type WelcomeMessage = {
   invitation: sharedAccount.Invitation;
   members: readonly string[];
   name: string;
+  people: People;
 };
 export type JoinMessage = {
   kind: 'join';
@@ -46,6 +49,7 @@ export type JoinMessage = {
   address: string;
   invitation: sharedAccount.JoinInvitation;
   name: string;
+  people: People;
   change: ChangeMessage;
 };
 export type SharedMessage =
@@ -61,8 +65,9 @@ export type SharedMessage =
     }
   | { kind: 'decline' | 'cancel'; request: bigint }
   | { kind: 'rename'; name: string }
-  | { kind: 'operation'; operation: PublishedOperation }
-  | { kind: 'incoming'; note: PublishedNote }
+  | { kind: 'people'; people: People }
+  | { kind: 'operation'; operation: PublishedOperation; receipt?: Receipt }
+  | { kind: 'incoming'; note: PublishedNote; receipt?: Receipt }
   | { kind: 'opened' };
 
 const REQUEST_DOMAIN = 0x53_41_52_51n;

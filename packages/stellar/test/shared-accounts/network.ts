@@ -12,6 +12,8 @@ export type Entry = { pub: Pair; nkCommit: bigint };
 type Operation = { signals: bigint[]; at: number };
 type Note = PoolSnapshot['notes'][number];
 
+/** The clock of the network: this plus the place in the pool. */
+export const TIME = Date.UTC(2027, 0, 1);
 const DEPTH = 20;
 export const APP = 101n;
 await core.loadSharedAccounts();
@@ -37,6 +39,7 @@ export class Network {
   leaves: bigint[] = [];
   operations: Operation[] = [];
   notes: Note[] = [];
+  receipts = new Map<number, { time: number; txHash: string }>();
   spent = new Set<bigint>();
   registry = new Map<string, Entry>();
   feeds = new Map<string, Uint8Array[]>();
@@ -70,6 +73,7 @@ export class Network {
         ),
       operations: [...this.operations],
       notes: [...this.notes],
+      receipts: new Map(this.receipts),
     };
   }
 
@@ -101,6 +105,7 @@ export class Network {
       note.app,
       0n,
     ]);
+    this.receipts.set(index, { time: TIME + index, txHash: `tx-${index}` });
     const ephemeralKey = core.publicKey(ephemeral);
     this.notes.push({ leaf, index, ephemeralKey, ...sealed });
   }
@@ -119,6 +124,7 @@ export class Network {
     for (const nullifier of nullifiers) this.spent.add(nullifier);
     const at = this.leaves.push(...signals.slice(4, 8)) - 4;
     this.operations.push({ signals, at });
+    this.receipts.set(at, { time: TIME + at, txHash: `tx-${at}` });
     return { txHash: `tx-${at}` };
   }
 
@@ -126,6 +132,7 @@ export class Network {
   forget(): void {
     this.operations = [];
     this.notes = [];
+    this.receipts = new Map();
   }
 
   exchange(): SharedAccountExchange {

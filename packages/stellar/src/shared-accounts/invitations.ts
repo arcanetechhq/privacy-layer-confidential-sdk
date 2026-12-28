@@ -10,6 +10,7 @@ import {
   type ReadMessage,
   type WelcomeMessage,
 } from './messages.js';
+import { peopleOf, readPeople } from './names.js';
 import { channelSeed, openChannel, openSealed } from './secrets.js';
 import type { PoolSnapshot } from './ports.js';
 
@@ -40,7 +41,11 @@ async function openWelcome(
     const isRight =
       (await hasSeed(team, seed)) && (await accountAddress(account)) === address;
     return isRight
-      ? newBook(account, { team, members }, { name: message.name })
+      ? newBook(
+          account,
+          { team, members },
+          { name: message.name, people: readPeople(message.people) },
+        )
       : undefined;
   } catch {
     return undefined;
@@ -72,7 +77,11 @@ async function openJoin(
       ? newBook(
           account,
           { team, members: change.members },
-          { name: message.name, joined: invitation },
+          {
+            name: message.name,
+            joined: invitation,
+            people: readPeople(message.people),
+          },
         )
       : undefined;
   } catch {
@@ -156,5 +165,6 @@ export async function welcome(runtime: Runtime, book: Book): Promise<void> {
     invitation,
     members: entry!.members,
     name: book.name,
+    people: peopleOf(book),
   });
 }

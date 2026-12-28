@@ -9,6 +9,7 @@ import { merkleSnapshotToStateFile } from '../../transact/merkle/state-file.js';
 import { getPrivacyPoolService } from '../../transact/pool/singleton.js';
 import { core, fieldHex, hexToField, type RegistryEntry } from '../core.js';
 import type { PoolSnapshot, SharedAccountPool } from '../ports.js';
+import type { Receipt } from '../receipts.js';
 import { createPoolEventReader, type PoolHistory } from './pool-events.js';
 
 type Tree = Pick<PoolSnapshot, 'leaves' | 'root' | 'siblings'> & {
@@ -38,25 +39,32 @@ async function buildTree(state: FetchContractMerkleResult): Promise<Tree> {
 function placeHistory(
   { operations, notes }: PoolHistory,
   { places, leaves }: Tree,
-): Pick<PoolSnapshot, 'operations' | 'notes'> {
+): Pick<PoolSnapshot, 'operations' | 'notes' | 'receipts'> {
   const { commitments } = core.SHARED_SIGNAL;
   const placed: { signals: bigint[]; at: number }[] = [];
-  for (const signals of operations) {
+  const receipts = new Map<number, Receipt>();
+  for (const { signals, receipt } of operations) {
     // The first output may be empty and the record never is, so the place is counted from the record.
     const record = places.get(signals[core.SHARED_SIGNAL.record] ?? 0n);
     const at = record === undefined ? -1 : record - 2;
     if (at >= 0 && leaves[at] === signals[commitments]) {
       placed.push({ signals, at });
+      receipts.set(at, receipt);
     }
   }
   return {
     operations: placed.toSorted((a, b) => a.at - b.at),
     notes: notes
-      .flatMap((note) => {
+      .flatMap(({ note, receipt }) => {
         const index = places.get(note.leaf);
-        return index === undefined ? [] : [{ ...note, index }];
+        if (index === undefined) {
+          return [];
+        }
+        receipts.set(index, receipt);
+        return [{ ...note, index }];
       })
       .toSorted((a, b) => a.index - b.index),
+    receipts,
   };
 }
 
