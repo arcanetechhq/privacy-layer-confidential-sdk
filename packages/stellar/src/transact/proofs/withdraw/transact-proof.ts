@@ -181,12 +181,13 @@ export async function proveWithdrawTransact(
   parameters: ProveSingleWithdrawInput,
 ): Promise<ProofWithChange> {
   const prepared = await prepareSingleWithdrawProofInputs(parameters);
+  const deposits = padDepositSlotsToLayout(parameters.sdk, prepared.deposits);
   const proof = await proveSingleWithdrawTransaction({
     sdk: parameters.sdk,
     publicInput: prepared.publicInput,
     audit: prepared.audit,
     primaryWithdraw: prepared.primaryWithdraw,
-    deposits: prepared.deposits,
+    deposits,
     tokenAddress: parameters.tokenAddress,
     withdrawAmountStroops: parameters.withdrawAmountStroops,
   });
@@ -194,7 +195,7 @@ export async function proveWithdrawTransact(
     ...proof,
     ...(await withdrawSpendEvidence(parameters, {
       stateRoot: prepared.stateRoot,
-      deposits: prepared.deposits,
+      deposits,
       withdraws: [prepared.primaryWithdraw],
     })),
     applicationIdsPlaintext: buildApplicationIdHints({

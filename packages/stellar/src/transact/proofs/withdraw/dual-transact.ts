@@ -51,6 +51,7 @@ export async function proveWithdrawTransactDual(
 ): Promise<ProofWithChange> {
   const prepared = await prepareDualWithdrawProofInputs(parameters);
   const { publicInput, audit, withdrawLegs, deposits, changeCoin, feeCoin } = prepared;
+  const resolvedDeposits = padDepositSlotsToLayout(parameters.sdk, deposits);
   const proof = await parameters.sdk.proveTransaction(
     publicInput as unknown as Parameters<typeof parameters.sdk.proveTransaction>[0],
     padPublicLegsToLayout(
@@ -61,14 +62,14 @@ export async function proveWithdrawTransactDual(
       ),
     ),
     padWithdrawSlotsToLayout(parameters.sdk, withdrawLegs),
-    padDepositSlotsToLayout(parameters.sdk, deposits),
+    resolvedDeposits,
     audit,
   );
   return {
     ...proof,
     ...(await withdrawSpendEvidence(parameters, {
       stateRoot: requiredStateRoot(publicInput.stateRoot),
-      deposits,
+      deposits: resolvedDeposits,
       withdraws: withdrawLegs,
     })),
     applicationIdsPlaintext: buildApplicationIdHints({

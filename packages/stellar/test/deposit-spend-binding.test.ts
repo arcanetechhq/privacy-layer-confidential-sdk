@@ -125,6 +125,18 @@ function note(value: string, escrowNonce = '0'): Exclude<DepositSlot, 'dummy'> {
   };
 }
 
+function paddingNote(): Exclude<DepositSlot, 'dummy'> {
+  return {
+    value: '0',
+    nullifier: '5',
+    ephemeralKeyScalar: NOTE_SCALAR,
+    asset: ['0', '0'],
+    applicationId: '0',
+    recipientPublicKeys: ['1', '2'],
+    escrowNonce: '0',
+  };
+}
+
 function bindingSdk(outputCount: number) {
   return {
     getLayout: () => ({ nOuts: outputCount }),
@@ -160,10 +172,11 @@ describe('deposit spend-binding evidence', () => {
     await expect(poseidon3(DOM_COMMITMENT_V4, 10n, 3n)).resolves.toBe(RECIPIENT_LINK0);
   });
 
-  it('seals the fee note and omits padding', async () => {
+  it('seals the fee note and the zero-value padding opening', async () => {
     const secret = BigInt(await secretFromDepositEphemeralScalarDecimal(NOTE_SCALAR));
     const recipientLink0 = await poseidon3(DOM_COMMITMENT_V4, 10n, secret);
     const feeLink0 = await poseidon3(DOM_COMMITMENT_V4, 2n, secret);
+    const paddingLink0 = await poseidon3(DOM_COMMITMENT_V4, 0n, secret);
     const expected = await independentEvidence(
       [
         { index: 0, link0: recipientLink0, ownerMode: 0n },
@@ -174,9 +187,12 @@ describe('deposit spend-binding evidence', () => {
     );
     const sealed = await seal([note('10'), note('2')], 2);
     expect(sealed).toBe(expected);
-    const padded = await seal([note('10'), 'dummy'], 2);
+    const padded = await seal([note('10'), paddingNote()], 2);
     const paddingExpected = await independentEvidence(
-      [{ index: 0, link0: recipientLink0, ownerMode: 0n }],
+      [
+        { index: 0, link0: recipientLink0, ownerMode: 0n },
+        { index: 1, link0: paddingLink0, ownerMode: 0n },
+      ],
       1n,
       2,
     );
@@ -187,17 +203,29 @@ describe('deposit spend-binding evidence', () => {
   it('seals a later output slot and changes when the root changes', async () => {
     const secret = BigInt(await secretFromDepositEphemeralScalarDecimal(NOTE_SCALAR));
     const link0 = await poseidon3(DOM_COMMITMENT_V4, 25n, secret);
+    const paddingLink0 = await poseidon3(DOM_COMMITMENT_V4, 0n, secret);
     const slots: DepositSlot[] = [
-      'dummy',
-      'dummy',
-      'dummy',
-      'dummy',
+      paddingNote(),
+      paddingNote(),
+      paddingNote(),
+      paddingNote(),
       note('25', '9'),
-      'dummy',
+      paddingNote(),
     ];
     const sealed = await seal(slots, 6);
     expect(sealed).toBe(
-      await independentEvidence([{ index: 4, link0, ownerMode: 1n }], 1n, 6),
+      await independentEvidence(
+        [
+          { index: 0, link0: paddingLink0, ownerMode: 0n },
+          { index: 1, link0: paddingLink0, ownerMode: 0n },
+          { index: 2, link0: paddingLink0, ownerMode: 0n },
+          { index: 3, link0: paddingLink0, ownerMode: 0n },
+          { index: 4, link0, ownerMode: 1n },
+          { index: 5, link0: paddingLink0, ownerMode: 0n },
+        ],
+        1n,
+        6,
+      ),
     );
     expect(await seal(slots, 6, '2')).not.toBe(sealed);
   }, 20_000);

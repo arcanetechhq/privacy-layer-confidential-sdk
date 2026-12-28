@@ -75,7 +75,9 @@ export async function outputEvidenceNotes(
 ): Promise<OutputEvidenceNote[]> {
   const notes: OutputEvidenceNote[] = [];
   for (const [index, slot] of slots.entries()) {
-    if (slot === 'dummy' || slot.value === '0') continue;
+    if (slot === 'dummy') {
+      throw new Error('Spend evidence requires resolved output openings.');
+    }
     notes.push({
       index,
       link0: await link0(slot),
