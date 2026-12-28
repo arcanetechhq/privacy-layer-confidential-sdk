@@ -12,6 +12,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { Buffer } from 'buffer';
+import { createPatientReads } from '../rpc/patient-reads.js';
 import type { ExitCopy, ExitPart } from './copy.js';
 import { ExitError } from './exit-error.js';
 import { isGone, refusal } from './refusal.js';
@@ -43,6 +44,7 @@ export type ExitPayer = {
 /** The only thing the exit needs from outside: any public node of the network. */
 export class ExitNetwork {
   private readonly server: rpc.Server;
+  private readonly patiently = createPatientReads();
 
   constructor(
     rpcUrl: string,
@@ -53,13 +55,13 @@ export class ExitNetwork {
 
   /** The ledger that comes in about so many hours. */
   async ledgerIn(hours: number): Promise<number> {
-    const { sequence } = await this.server.getLatestLedger();
+    const { sequence } = await this.patiently(() => this.server.getLatestLedger());
     return sequence + Math.ceil(hours * LEDGERS_PER_HOUR);
   }
 
   /** About how long the signatures are still good. Zero when they are not. */
   async hoursLeft({ validUntilLedger }: ExitRequest): Promise<number> {
-    const { sequence } = await this.server.getLatestLedger();
+    const { sequence } = await this.patiently(() => this.server.getLatestLedger());
     return Math.max(0, validUntilLedger - sequence) / LEDGERS_PER_HOUR;
   }
 
@@ -148,7 +150,7 @@ export class ExitNetwork {
       func: xdr.HostFunction.hostFunctionTypeInvokeContract(call),
       auth,
     });
-    const account = await this.server.getAccount(payer.address);
+    const account = await this.patiently(() => this.server.getAccount(payer.address));
     const prepared = await this.simulated(account, operation);
     if (!prepared) {
       return undefined;
@@ -176,7 +178,9 @@ export class ExitNetwork {
       .addOperation(operation)
       .setTimeout(TIMEOUT_SECONDS)
       .build();
-    const simulation = await this.server.simulateTransaction(draft);
+    const simulation = await this.patiently(() =>
+      this.server.simulateTransaction(draft),
+    );
     if (rpc.Api.isSimulationError(simulation)) {
       if (isGone(simulation.error)) {
         return;
@@ -188,7 +192,7 @@ export class ExitNetwork {
 
   private async settled(txHash: string): Promise<string> {
     for (let attempt = 0; attempt < TIMEOUT_SECONDS; attempt += 1) {
-      const found = await this.server.getTransaction(txHash);
+      const found = await this.patiently(() => this.server.getTransaction(txHash));
       if (found.status === rpc.Api.GetTransactionStatus.SUCCESS) {
         return txHash;
       }
@@ -202,7 +206,7 @@ export class ExitNetwork {
 
   private async exists(address: string): Promise<boolean> {
     try {
-      await this.server.getAccount(address);
+      await this.patiently(() => this.server.getAccount(address));
       return true;
     } catch {
       return false;
@@ -232,7 +236,9 @@ export class ExitNetwork {
       )
       .setTimeout(TIMEOUT_SECONDS)
       .build();
-    const simulation = await this.server.simulateTransaction(draft);
+    const simulation = await this.patiently(() =>
+      this.server.simulateTransaction(draft),
+    );
     if (rpc.Api.isSimulationError(simulation) || !simulation.result) {
       throw new Error(`The node cannot read ${method}.`);
     }

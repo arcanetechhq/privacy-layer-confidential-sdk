@@ -1,6 +1,7 @@
 import type { ResolvedStellarTransactEnvironment } from '../../contracts/contract-context.js';
 import { readNullifierConsumedOnChain } from '../../contracts/pool/pool-domain-service.js';
 import { readRegistryLookupFromChain } from '../../contracts/registry/registry-domain-service.js';
+import { createPatientReads } from '../../rpc/patient-reads.js';
 import {
   fetchAndMergeMerkleState,
   type FetchContractMerkleResult,
@@ -92,20 +93,23 @@ export function createStellarSharedAccountPool(input: {
   const { environment, walletPublicKey } = input;
   const { contractContext, network } = environment;
   const events = createPoolEventReader(contractContext.rpcServer, network.poolContract);
+  const patiently = createPatientReads();
   let known: { state: string; tree: Tree } | undefined;
   return {
     address: network.poolContract,
     read: async () => {
       // Events first: everything they mention is then already in the tree.
-      const history = await events.read();
-      const state = await fetchAndMergeMerkleState({
-        poolContractId: network.poolContract,
-        walletPublicKey,
-        transactEnvironment: environment,
-        ...(environment.poolMerkleState
-          ? { poolMerkleState: environment.poolMerkleState }
-          : {}),
-      });
+      const history = await patiently(() => events.read());
+      const state = await patiently(() =>
+        fetchAndMergeMerkleState({
+          poolContractId: network.poolContract,
+          walletPublicKey,
+          transactEnvironment: environment,
+          ...(environment.poolMerkleState
+            ? { poolMerkleState: environment.poolMerkleState }
+            : {}),
+        }),
+      );
       if (known?.state !== state.merkleRootHex) {
         known = { state: state.merkleRootHex, tree: await buildTree(state) };
       }
@@ -113,12 +117,15 @@ export function createStellarSharedAccountPool(input: {
       return { ...tree, ...placeHistory(history, tree) };
     },
     isSpent: (nullifier) =>
-      readNullifierConsumedOnChain({
-        contractContext,
-        poolContractId: network.poolContract,
-        walletPublicKey,
-        nullifierHashHex: fieldHex(nullifier),
-      }),
-    lookup: (owner) => readEntry(contractContext, walletPublicKey, owner),
+      patiently(() =>
+        readNullifierConsumedOnChain({
+          contractContext,
+          poolContractId: network.poolContract,
+          walletPublicKey,
+          nullifierHashHex: fieldHex(nullifier),
+        }),
+      ),
+    lookup: (owner) =>
+      patiently(() => readEntry(contractContext, walletPublicKey, owner)),
   };
 }

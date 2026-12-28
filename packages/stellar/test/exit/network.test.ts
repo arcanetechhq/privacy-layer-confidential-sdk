@@ -165,6 +165,13 @@ describe('sending of an exit', () => {
     expect(payer.signTransaction).not.toHaveBeenCalled();
   });
 
+  it('waits for a busy node and sends each part once', async () => {
+    const send = vi.spyOn(node, 'sendTransaction');
+    simulate.mockRejectedValueOnce({ code: -32_004, message: 'preflight queue full' });
+    expect(await network.submit(await signedBy(members), payer)).toHaveLength(2);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it('continues after a part that has left before', async () => {
     const signed = await signedBy(members);
     for (const error of ['Error(Auth, ExistingValue)', 'Error(Contract, #10001)']) {
