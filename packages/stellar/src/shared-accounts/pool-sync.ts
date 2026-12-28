@@ -1,3 +1,5 @@
+import { SharedAccountError } from './errors.js';
+import type { PublishedPayment } from './messages.js';
 import {
   addNote,
   addOperation,
@@ -90,6 +92,21 @@ async function isInPool(
   return !spent.includes(false);
 }
 
+/** Takes the payments that are in the pool and returns all that may still turn out to be true. */
+function takePayments(
+  book: Book,
+  payments: readonly PublishedPayment[],
+  { leaves }: PoolSnapshot,
+): PublishedPayment[] {
+  return payments.filter(({ note }) => {
+    if (leaves[note.index] === note.leaf) {
+      takeNote(book, note);
+      return true;
+    }
+    return note.index >= leaves.length;
+  });
+}
+
 async function takeReported(
   runtime: Runtime,
   book: Book,
@@ -100,12 +117,12 @@ async function takeReported(
   for (const item of book.items) {
     const { message } = item;
     let keep = true;
-    if (message.kind === 'incoming') {
-      const { leaf, index } = message.note;
-      keep = index >= snapshot.leaves.length || snapshot.leaves[index] === leaf;
-      if (snapshot.leaves[index] === leaf) {
-        takeNote(book, message.note);
+    if (message.kind === 'payments') {
+      const payments = takePayments(book, message.payments, snapshot);
+      if (payments.length > 0) {
+        kept.push({ ...item, message: { ...message, payments } });
       }
+      continue;
     }
     if (message.kind === 'operation' && !known.has(operationKey(message.operation))) {
       const { operation } = message;
@@ -187,7 +204,14 @@ export async function syncPool(
   await takeExits(runtime, book, snapshot, seesAll);
   const state = readState(runtime, book);
   await reportExit(runtime, book, state);
-  await report(runtime, book, state);
-  await passConfirmations(runtime, book, state);
+  try {
+    await report(runtime, book, state);
+    await passConfirmations(runtime, book, state);
+  } catch (error) {
+    // What was not told today is told at a later sync. Nobody is stopped from reading by a full channel.
+    if (!(error instanceof SharedAccountError && error.code === 'channel_full')) {
+      throw error;
+    }
+  }
   return { complete };
 }

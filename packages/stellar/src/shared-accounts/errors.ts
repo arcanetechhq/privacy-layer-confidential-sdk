@@ -20,6 +20,8 @@ export class SharedAccountError extends Error {
       | 'wallet_declined'
       /** Another address than the one of the member is chosen in the wallet. */
       | 'wrong_wallet'
+      /** The exchange takes no more messages of this team today. */
+      | 'channel_full'
       | 'unknown_account'
       | 'unknown_request',
     message: string,

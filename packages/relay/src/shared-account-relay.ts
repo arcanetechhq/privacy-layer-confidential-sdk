@@ -12,6 +12,7 @@ import {
 const ADDRESSES_SEGMENT = 'shared-account-addresses';
 const DEFAULT_POLL_INTERVAL_MS = 2000;
 const DEFAULT_MAX_ATTEMPTS = 60;
+const SERVER_ERROR = 500;
 
 export type SharedAccountRelaySubmission = {
   poolContract: string;
@@ -35,11 +36,11 @@ export type CreateSharedAccountRelayInput = CreateRelayApiInput & {
   maxAttempts?: number;
 };
 
-type AddressState = { address: string; status: string };
+type AddressState = { status: string };
 
 function readAddressState(payload: unknown): AddressState {
-  const { address, status } = (payload ?? {}) as Partial<AddressState>;
-  return { address: String(address ?? ''), status: String(status ?? '') };
+  const { status } = (payload ?? {}) as Partial<AddressState>;
+  return { status: String(status ?? '') };
 }
 
 async function requestAddress(
@@ -61,6 +62,13 @@ async function requestAddress(
 
 type Limits = { pollIntervalMs: number; maxAttempts: number };
 
+/** The relayer already has the work. A lost answer about its state says nothing about the work. */
+function ignoreLostRead(error: unknown): undefined {
+  if (error instanceof RelayApiError && error.httpStatus < SERVER_ERROR) {
+    throw error;
+  }
+}
+
 /** Looks again until `isOver`, and returns the last answer. */
 async function poll<T>(
   input: { read: () => Promise<T>; isOver: (value: T) => boolean },
@@ -70,8 +78,8 @@ async function poll<T>(
     if (attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, limits.pollIntervalMs));
     }
-    const value = await input.read();
-    if (input.isOver(value)) {
+    const value = await input.read().catch(ignoreLostRead);
+    if (value !== undefined && input.isOver(value)) {
       return value;
     }
   }
@@ -105,14 +113,15 @@ async function registerAddress(
   authorization: string,
 ): Promise<void> {
   const { fetchImpl, url, limits } = input;
-  const accepted = await requestAddress(fetchImpl, url, {
+  const init = {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ authorization }),
-  });
+  };
+  await requestAddress(fetchImpl, url, init);
   const last = await poll(
     {
-      read: () => requestAddress(fetchImpl, `${url}/${accepted.address}`, {}),
+      read: () => requestAddress(fetchImpl, `${url}/state`, init),
       isOver: ({ status }) => status !== 'accepted',
     },
     limits,

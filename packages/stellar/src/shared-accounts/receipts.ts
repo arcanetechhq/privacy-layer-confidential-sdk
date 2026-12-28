@@ -32,8 +32,12 @@ export function takeReceipts(book: Book, snapshot: PoolSnapshot): void {
     if (message.kind === 'operation' && message.receipt) {
       told.set(message.operation.at, message.receipt);
     }
-    if (message.kind === 'incoming' && message.receipt) {
-      told.set(message.note.index, message.receipt);
+    if (message.kind === 'payments') {
+      for (const { note, receipt } of message.payments) {
+        if (receipt) {
+          told.set(note.index, receipt);
+        }
+      }
     }
   }
   const places = [

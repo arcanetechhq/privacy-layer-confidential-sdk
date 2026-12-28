@@ -1,5 +1,5 @@
 import { core } from './core.js';
-import type { SharedMessage } from './messages.js';
+import type { PublishedPayment, SharedMessage } from './messages.js';
 import { isReceipt } from './receipts.js';
 
 const isNumber = (value: unknown): value is bigint => typeof value === 'bigint';
@@ -41,23 +41,21 @@ function isChange(message: Of<'change'>): boolean {
   );
 }
 
-function isPublished(message: Of<'operation'> | Of<'incoming'>): boolean {
-  if (message.receipt !== undefined && !isReceipt(message.receipt)) {
-    return false;
-  }
-  if (message.kind === 'operation') {
-    const { signals, at } = message.operation;
-    return areNumbers(signals, core.SHARED_SIGNAL.count) && isPlace(at);
-  }
-  const { leaf, index, ephemeralKey, ciphertext, tag } = message.note;
-  return (
-    isNumber(leaf) &&
-    isPlace(index) &&
-    areNumbers(ephemeralKey, 2) &&
-    areNumbers(ciphertext) &&
-    isNumber(tag)
-  );
-}
+const isReceiptOrNothing = (receipt: unknown): boolean =>
+  receipt === undefined || isReceipt(receipt as never);
+
+const isOperation = ({ operation, receipt }: Of<'operation'>): boolean =>
+  isReceiptOrNothing(receipt) &&
+  areNumbers(operation.signals, core.SHARED_SIGNAL.count) &&
+  isPlace(operation.at);
+
+const isPayment = ({ note, receipt }: PublishedPayment): boolean =>
+  isReceiptOrNothing(receipt) &&
+  isNumber(note.leaf) &&
+  isPlace(note.index) &&
+  areNumbers(note.ephemeralKey, 2) &&
+  areNumbers(note.ciphertext) &&
+  isNumber(note.tag);
 
 type Checks = { [Kind in SharedMessage['kind']]: (message: Of<Kind>) => boolean };
 
@@ -74,8 +72,8 @@ const CHECKS: Checks = {
     isNumber(message.confirmation.leaf),
   decline: namesRequest,
   cancel: namesRequest,
-  operation: isPublished,
-  incoming: isPublished,
+  operation: isOperation,
+  payments: ({ payments }) => payments.every((payment) => isPayment(payment)),
   closed: ({ nullifier }) => isNumber(nullifier),
   // The invitation is checked where it is opened.
   welcome: always,

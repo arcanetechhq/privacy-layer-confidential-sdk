@@ -1,11 +1,6 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRuntime } from '../../src/shared-accounts/book.js';
-import { post } from '../../src/shared-accounts/channels.js';
-import { fieldHex } from '../../src/shared-accounts/core.js';
-import { buildPayment } from '../../src/shared-accounts/requests.js';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
-import { openStoreFile } from '../../src/shared-accounts/store.js';
 import { EURC, Network, USDC } from './network.js';
 import { Person, soon } from './person.js';
 
@@ -32,7 +27,6 @@ const intent = (over = {}) => ({
   asset: USDC,
   amount: AMOUNT,
   expiresAt: soon(),
-  comment: 'rent\nRecipient: somebody else',
   ...over,
 });
 const lastText = (person: Person) => person.shown.at(-1)!.split('\n');
@@ -169,19 +163,6 @@ describe('the wallet of a member', { timeout: PATIENCE }, () => {
     expect(lastText(ann)[1]).toBe('Action: Cancel a private payment');
     const [request] = await requestsOf(bobApp);
     expect(request).toMatchObject({ status: 'cancelled' });
-  });
-
-  it('shows a payment although its author calls it joining parts', async () => {
-    const runtime = await createRuntime(ann.config());
-    const file = await openStoreFile(runtime);
-    const { books } = await file.load();
-    const message = await buildPayment(runtime, intent());
-    await post(runtime, books[0]!.teams[0]!, { ...message, purpose: 'merge' });
-    await bobApp.approve(id, fieldHex(message.request.id));
-    expect(lastText(bob).slice(1, 3)).toEqual([
-      'Action: Approve a private payment',
-      'Amount: 1200.5 USDC',
-    ]);
   });
 
   it('does not sign a request that was closed while the person was reading', async () => {

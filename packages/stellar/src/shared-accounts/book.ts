@@ -1,6 +1,7 @@
 import {
   addressPair,
   core,
+  fieldHex,
   hexToField,
   type OpenTeam,
   type Pair,
@@ -47,6 +48,8 @@ export type Book = {
   unreadable: number[];
   /** Dates and transactions, by place in the pool. */
   receipts: (readonly [number, Receipt])[];
+  /** What the last downloaded copy was made from. */
+  copied?: string;
   /** What was already looked at in the pool. */
   seen: { operations: number; teams: number; notes: number };
 };
@@ -115,6 +118,12 @@ export function readBook(text: string): Book {
   };
 }
 
+const VIEW_DOMAIN = 0x53_41_56_49n;
+
+/** Names the account in addresses of pages. The registry shows the number of the account, so it is not used there. */
+export const viewId = ({ account }: Pick<Book, 'account'>): string =>
+  fieldHex(core.poseidon(VIEW_DOMAIN, account.nk, account.id));
+
 export const operationKey = (operation: PublishedOperation): string =>
   [operation.at, ...operation.signals].join(',');
 
@@ -136,7 +145,7 @@ export function addNote(list: PlacedNote[], note: PlacedNote): boolean {
   return true;
 }
 
-/** A name or comment. The text form of messages turns `12n` into a number, this turns it back. */
+/** A name. The text form of messages turns `12n` into a number, this turns it back. */
 export function plainText(value: unknown): string {
   if (typeof value === 'bigint') {
     return `${value}n`;

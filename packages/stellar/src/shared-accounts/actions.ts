@@ -127,6 +127,9 @@ export async function askAbout(
   const { book, state } = await workspace.open(accountId);
   const request = findRequest(state, requestId);
   requireOpen(request);
+  if (action === 'Confirm') {
+    requireChange(request.message);
+  }
   const { runtime } = workspace;
   await askWallet(runtime, await consentText(runtime, book, action, request.message));
 }

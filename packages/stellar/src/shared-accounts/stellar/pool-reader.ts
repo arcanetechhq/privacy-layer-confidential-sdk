@@ -1,7 +1,11 @@
 import type { ResolvedStellarTransactEnvironment } from '../../contracts/contract-context.js';
 import { readNullifierConsumedOnChain } from '../../contracts/pool/pool-domain-service.js';
 import { readRegistryLookupFromChain } from '../../contracts/registry/registry-domain-service.js';
-import { createPatientReads } from '../../rpc/patient-reads.js';
+import {
+  createPatientReads,
+  isNodeBehind,
+  PAUSES_MS,
+} from '../../rpc/patient-reads.js';
 import {
   fetchAndMergeMerkleState,
   type FetchContractMerkleResult,
@@ -93,7 +97,7 @@ export function createStellarSharedAccountPool(input: {
   const { environment, walletPublicKey } = input;
   const { contractContext, network } = environment;
   const events = createPoolEventReader(contractContext.rpcServer, network.poolContract);
-  const patiently = createPatientReads();
+  const patiently = createPatientReads(PAUSES_MS, isNodeBehind);
   let known: { state: string; tree: Tree } | undefined;
   return {
     address: network.poolContract,

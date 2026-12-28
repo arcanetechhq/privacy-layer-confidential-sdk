@@ -107,13 +107,12 @@ const requestId = await accounts.pay(account.id, {
   asset: usdcContract,
   amount: 370_0000000n,
   expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
-  comment: 'Invoice 7',
 });
 ```
 
 Use `kind: 'withdrawal'` to pay to a public balance.
 
-Another member reads the request, checks it, and approves it. Show `summary`: the SDK computes it from what is signed. Show `recipient` too: `approve()` and `send()` throw `payee_changed` when the signed payment goes to any other address. The comment is the author's own text.
+Another member reads the request, checks it, and approves it. Show `summary`: the SDK computes it from what is signed. Show `recipient` too: `approve()` and `send()` throw `payee_changed` when the signed payment goes to any other address.
 
 ```tsx
 const [current] = await accounts.sync();
@@ -207,6 +206,7 @@ After the member has read the warnings, call `approve()` with `{ warningsRead: t
 | `account_closed`        | Withdraw the rest without the services, then create a new account                    |
 | `payee_changed`         | The recipient's private address is not the one in the request. Prepare a new request |
 | `fee_changed`           | Prepare a new request                                                                |
+| `channel_full`          | The members left too many messages today. Try again tomorrow                         |
 | `member_not_registered` | Ask the member to register a private address                                         |
 
 ## Keep a copy
@@ -220,7 +220,8 @@ const copy = await accounts.exportCopy(account.id, password);
 <Warning>
   Whoever has the copy and its password sees the account. Nobody can restore a lost
   password. Keep the password apart from the file, and export the copy again after each
-  operation.
+  operation: an older copy no longer works. `needsNewCopy` tells when to remind the
+  member.
 </Warning>
 
 ## Withdraw without any service

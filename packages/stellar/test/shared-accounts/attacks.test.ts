@@ -180,15 +180,6 @@ describe('a member with a changed application', { timeout: PATIENCE }, () => {
     });
   });
 
-  it('cannot call a payment a merge', async () => {
-    const message = await payment({ recipient: ann.address });
-    const { kind, request, nonce, expiresAt } = message;
-    await say({ kind, request, nonce, expiresAt, purpose: 'merge', asset: USDC });
-    await expect(good.approve(id, idOf(message))).rejects.toMatchObject({
-      code: 'payee_changed',
-    });
-  });
-
   it('cannot move the deadline or use an old request', async () => {
     const late = await payment({ expiresAt: Date.now() - 1 });
     await say(late);
@@ -272,16 +263,14 @@ describe('false messages of a member', { timeout: PATIENCE }, () => {
     const before = await look();
     const signals = Array.from({ length: 44 }, (_, place) => BigInt(place + 1));
     await say({ kind: 'operation', operation: { signals, at: 0 } });
-    await say({
-      kind: 'incoming',
-      note: {
-        leaf: 9n,
-        index: 0,
-        ephemeralKey: core.publicKey(3n),
-        ciphertext: [1n],
-        tag: 2n,
-      },
-    });
+    const note = {
+      leaf: 9n,
+      index: 0,
+      ephemeralKey: core.publicKey(3n),
+      ciphertext: [1n],
+      tag: 2n,
+    };
+    await say({ kind: 'payments', payments: [{ note }] });
     expect(await look()).toMatchObject({ balances: before.balances, isUpToDate: true });
   });
 
@@ -317,7 +306,7 @@ describe('false messages of a member', { timeout: PATIENCE }, () => {
     elsewhere.registry = network.registry;
     elsewhere.pay(address, 1000n);
     const note = { ...elsewhere.notes[0]!, index: 1 };
-    await say({ kind: 'incoming', note });
+    await say({ kind: 'payments', payments: [{ note }] });
     expect(await look()).toMatchObject({ balances: [{ amount: 100n }] });
     network.notes.push(note);
     expect(await look()).toMatchObject({ balances: [{ amount: 100n }] });
@@ -332,10 +321,12 @@ describe('false messages of a member', { timeout: PATIENCE }, () => {
       { kind: 'surprise' },
       { kind: 'people', people: [['a'], 'b', [1, 'c']] },
       {
-        kind: 'incoming',
-        note: network.notes[0],
-        receipt: { time: Number.NaN, txHash: '<b>' },
+        kind: 'payments',
+        payments: [
+          { note: network.notes[0], receipt: { time: Number.NaN, txHash: '<b>' } },
+        ],
       },
+      { kind: 'payments', payments: [{}] },
     ];
     for (const message of broken) {
       await say(message as never);

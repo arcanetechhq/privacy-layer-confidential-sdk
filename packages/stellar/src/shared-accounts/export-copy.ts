@@ -2,6 +2,7 @@ import { EXIT_COPY_VERSION, type ExitCopy, type ExitOpening } from '../exit/copy
 import { sealCopy } from '../exit/sealed-copy.js';
 import type { Runtime } from './book.js';
 import { isClosed } from './closing.js';
+import { copyMark } from './copy-mark.js';
 import { contractFromPair, core, fieldHex, type PlacedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { accountAddress } from './members.js';
@@ -47,5 +48,7 @@ export async function exportCopy(
       })),
     }),
   };
-  return sealCopy(JSON.stringify(copy), password);
+  const sealed = await sealCopy(JSON.stringify(copy), password);
+  book.copied = copyMark(book, state);
+  return sealed;
 }

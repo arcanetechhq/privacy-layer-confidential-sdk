@@ -30,7 +30,6 @@ const pay = (app: SharedAccountsService, recipient: string, amount: bigint) =>
     asset: USDC,
     amount,
     expiresAt: soon(),
-    comment: 'rent 12n',
   });
 
 const PATIENCE = 180_000;
@@ -85,7 +84,6 @@ describe('shared account', { timeout: PATIENCE }, () => {
     });
     expect(await request(bob!, requestId)).toMatchObject({
       status: 'open',
-      comment: 'rent 12n',
       summary: { amount: 30n, asset: USDC, waitsForClaim: false },
       recipient: people[3]!.address,
       canApprove: true,

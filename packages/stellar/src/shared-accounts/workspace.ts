@@ -1,6 +1,6 @@
-import type { Book, Runtime } from './book.js';
+import { viewId, type Book, type Runtime } from './book.js';
 import { readChannels } from './channels.js';
-import { fieldHex, type PublishedNote } from './core.js';
+import type { PublishedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { finishCreation } from './creation.js';
 import { readAll } from './exchange.js';
@@ -60,9 +60,7 @@ export class Workspace {
   }
 
   book(accountId: string): Book {
-    const book = this.store.books.find(
-      ({ account }) => fieldHex(account.id) === accountId,
-    );
+    const book = this.store.books.find((known) => viewId(known) === accountId);
     if (!book) {
       throw new SharedAccountError('unknown_account', 'There is no such account.');
     }

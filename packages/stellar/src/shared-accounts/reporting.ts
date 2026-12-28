@@ -1,8 +1,33 @@
-import { operationKey, type Book, type Runtime } from './book.js';
+import { operationKey, type Book, type Runtime, type TeamEntry } from './book.js';
 import { itemsOf, post } from './channels.js';
 import { withReceipt } from './receipts.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
 import type { AccountState } from './state.js';
+
+const PAYMENTS_PER_MESSAGE = 50;
+
+/** Many payments fit in one message, so a stranger who sends dust does not fill the channel. */
+async function reportPayments(
+  runtime: Runtime,
+  book: Book,
+  now: TeamEntry,
+): Promise<void> {
+  const told = new Set(
+    itemsOf(book, now.team.hash).flatMap(({ message }) =>
+      message.kind === 'payments' ? message.payments.map(({ note }) => note.index) : [],
+    ),
+  );
+  const fresh = book.incoming
+    .filter(({ published }) => !told.has(published.index))
+    .map(({ published }) => ({
+      note: published,
+      ...withReceipt(book, published.index),
+    }));
+  for (let from = 0; from < fresh.length; from += PAYMENTS_PER_MESSAGE) {
+    const payments = fresh.slice(from, from + PAYMENTS_PER_MESSAGE);
+    await post(runtime, now, { kind: 'payments', payments });
+  }
+}
 
 /** Tells the others what the network will forget. */
 export async function report(
@@ -35,20 +60,7 @@ export async function report(
       }
     }
   }
-  const told = new Set(
-    itemsOf(book, now.team.hash).flatMap(({ message }) =>
-      message.kind === 'incoming' ? [message.note.index] : [],
-    ),
-  );
-  for (const { published } of book.incoming) {
-    if (!told.has(published.index)) {
-      await post(runtime, now, {
-        kind: 'incoming',
-        note: published,
-        ...withReceipt(book, published.index),
-      });
-    }
-  }
+  await reportPayments(runtime, book, now);
 }
 
 /** A newcomer confirms in the channel of the next team. Those who leave do not see it, so somebody passes it on. */

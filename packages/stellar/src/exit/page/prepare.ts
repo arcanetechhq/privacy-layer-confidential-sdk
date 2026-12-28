@@ -6,6 +6,8 @@ import { describeMoney } from './money.js';
 import { showReview } from './review.js';
 
 const HOURS = 24;
+const OUTDATED =
+  'The account was used after this copy was made, so the pool does not accept this copy any more. Use a copy made after the last operation, by any member of the team.';
 const CLOSED =
   'Money already left this account this way, so the account is closed. Do not send anything to its address. Withdraw the rest here, and open a new account.';
 
@@ -52,11 +54,7 @@ export async function showPrepare(copy: ExitCopy, network: ExitNetwork): Promise
     parts.map(({ asset, amount }) => ({ asset, amount: BigInt(amount) })),
   );
   const notes = [
-    ...(isOutdated
-      ? [
-          'The account was used after this copy was made. Money received or left over since then is not here. After a change of the team, only a newer copy works.',
-        ]
-      : []),
+    ...(isOutdated ? [OUTDATED] : []),
     ...(isClosed ? [CLOSED] : []),
     ...(parts.length === 0 ? ['Everything in this copy was already spent.'] : []),
   ];
@@ -67,6 +65,6 @@ export async function showPrepare(copy: ExitCopy, network: ExitNetwork): Promise
       ['Money in this copy', money.length > 0 ? list(money) : 'nothing'],
     ]),
     ...(notes.length > 0 ? [list(notes, 'warnings')] : []),
-    ...(parts.length > 0 ? [form(copy, parts, network)] : []),
+    ...(parts.length > 0 && !isOutdated ? [form(copy, parts, network)] : []),
   );
 }

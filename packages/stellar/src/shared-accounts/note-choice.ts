@@ -1,7 +1,7 @@
 import { addressPair, samePoint, type PlacedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
 import type { PaymentMessage } from './messages.js';
-import { refusePayee } from './requests.js';
+import { kindOf, refusePayee } from './requests.js';
 
 const NOTES_PER_OPERATION = 2;
 
@@ -61,7 +61,7 @@ export function notesFor(
   message: PaymentMessage,
   money: readonly PlacedNote[],
 ): PlacedNote[] {
-  if (message.purpose === 'merge') {
+  if (kindOf(message.request) === 'merge') {
     const asset = message.asset ? addressPair(message.asset) : undefined;
     const parts = money.filter((note) => asset && samePoint(note.asset, asset));
     if (parts.length < NOTES_PER_OPERATION) {

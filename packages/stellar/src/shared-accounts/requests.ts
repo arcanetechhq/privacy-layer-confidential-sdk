@@ -67,7 +67,6 @@ export type PaymentIntent = {
   amount: bigint;
   /** Unix time in milliseconds. Honest applications neither sign nor send after it. */
   expiresAt: number;
-  comment?: string;
 };
 
 export async function buildPayment(
@@ -104,7 +103,6 @@ export async function buildPayment(
     request,
     recipient,
     ...deadline,
-    ...(intent.comment ? { comment: intent.comment } : {}),
   };
 }
 
@@ -117,6 +115,17 @@ export function buildMerge(asset: string, expiresAt: number): PaymentMessage {
     asset,
     ...deadline,
   };
+}
+
+/** Read from what is signed. The author writes the purpose, and nobody signs it. */
+export function kindOf({
+  payouts,
+  withdrawal,
+}: SharedRequest): 'payment' | 'withdrawal' | 'merge' {
+  if (withdrawal.value > 0n) {
+    return 'withdrawal';
+  }
+  return payouts.some(({ value }) => value > 0n) ? 'payment' : 'merge';
 }
 
 export type RequestSummary = {
@@ -236,6 +245,9 @@ export async function checkPayment(
   runtime: Runtime,
   message: PaymentMessage,
 ): Promise<void> {
+  if (message.purpose !== kindOf(message.request)) {
+    refusePayee();
+  }
   await checkPayee(runtime, message);
   await checkFee(runtime, message);
 }

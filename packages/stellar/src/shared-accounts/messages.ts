@@ -24,7 +24,6 @@ export type PaymentMessage = Deadline & {
   recipient?: string;
   /** Token of the notes to merge. */
   asset?: string;
-  comment?: string;
 };
 export type ChangeMessage = Deadline & {
   kind: 'change';
@@ -67,10 +66,13 @@ export type SharedMessage =
   | { kind: 'rename'; name: string }
   | { kind: 'people'; people: People }
   | { kind: 'operation'; operation: PublishedOperation; receipt?: Receipt }
-  | { kind: 'incoming'; note: PublishedNote; receipt?: Receipt }
+  | { kind: 'payments'; payments: readonly PublishedPayment[] }
   /** Money left without the services: the nullifier of one such note. */
   | { kind: 'closed'; nullifier: bigint }
   | { kind: 'opened' };
+
+/** A payment to the account, as the pool published it. */
+export type PublishedPayment = { note: PublishedNote; receipt?: Receipt };
 
 const REQUEST_DOMAIN = 0x53_41_52_51n;
 

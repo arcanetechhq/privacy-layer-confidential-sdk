@@ -7,11 +7,13 @@ import {
   type TeamEntry,
 } from './book.js';
 import { core, samePoint, type OpenTeam } from './core.js';
-import { readAll } from './exchange.js';
+import { SharedAccountError } from './errors.js';
+import { readAll, SharedAccountExchangeError } from './exchange.js';
 import {
   openMessage,
   sealMessage,
   type ChangeMessage,
+  type PublishedPayment,
   type SharedMessage,
 } from './messages.js';
 import { channelSeed, openChannel, openSealed, type Channel } from './secrets.js';
@@ -34,10 +36,18 @@ export async function post(
   message: SharedMessage,
 ): Promise<void> {
   const channel = await channelOf(entry.team);
-  await runtime.config.exchange.append(
-    channel,
-    await sealMessage(channel, runtime.secret, message),
-  );
+  const sealed = await sealMessage(channel, runtime.secret, message);
+  try {
+    await runtime.config.exchange.append(channel, sealed);
+  } catch (error) {
+    if (error instanceof SharedAccountExchangeError && error.reason === 'feed_full') {
+      throw new SharedAccountError(
+        'channel_full',
+        'The team has left too many messages today. Try again tomorrow.',
+      );
+    }
+    throw error;
+  }
 }
 
 /** Secrets of a proposed team, if this person stays in it. They must fit the public form everybody sees. */
@@ -89,22 +99,28 @@ async function takeChange(
   }
 }
 
-/** The same operation or note is often reported by several members. */
+const placeOf = ({ note }: PublishedPayment): string => `${note.index},${note.leaf}`;
+
+/** The same operation or payment is often reported by several members. */
 function isRepeated(book: Book, team: bigint, message: SharedMessage): boolean {
-  return book.items.some((item) => {
-    if (item.team !== team || item.message.kind !== message.kind) {
-      return false;
-    }
-    if (message.kind === 'operation' && item.message.kind === 'operation') {
-      return operationKey(item.message.operation) === operationKey(message.operation);
-    }
-    return (
-      message.kind === 'incoming' &&
-      item.message.kind === 'incoming' &&
-      item.message.note.index === message.note.index &&
-      item.message.note.leaf === message.note.leaf
+  const known = itemsOf(book, team).map((item) => item.message);
+  if (message.kind === 'operation') {
+    const key = operationKey(message.operation);
+    return known.some(
+      (other) => other.kind === 'operation' && operationKey(other.operation) === key,
     );
-  });
+  }
+  if (message.kind !== 'payments') {
+    return false;
+  }
+  const told = new Set(
+    known.flatMap((other) =>
+      other.kind === 'payments'
+        ? other.payments.map((payment) => placeOf(payment))
+        : [],
+    ),
+  );
+  return message.payments.every((payment) => told.has(placeOf(payment)));
 }
 
 async function readChannel(

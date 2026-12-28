@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSharedAccountRelay } from '../src/shared-account-relay.js';
 
-type Answer = { status?: number; body: unknown };
+type Answer = { status?: number; lost?: boolean; body: unknown };
 
 function relayWith(answers: Answer[], maxAttempts = 5) {
   const calls: { url: string; body: unknown }[] = [];
@@ -10,7 +10,10 @@ function relayWith(answers: Answer[], maxAttempts = 5) {
       url: String(url),
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
     });
-    const { status = 200, body } = answers.shift()!;
+    const { status = 200, lost, body } = answers.shift()!;
+    if (lost) {
+      throw new TypeError('fetch failed');
+    }
     return Response.json(body, { status });
   });
   const relay = createSharedAccountRelay({
@@ -77,6 +80,22 @@ describe('shared account relay', () => {
     });
   });
 
+  it('looks again when an answer about the state was lost', async () => {
+    const { relay } = relayWith([
+      accepted,
+      { status: 502, body: {} },
+      { lost: true, body: {} },
+      { body: { relayRequestId: 'r1', status: 'succeeded', transactionHash: 'tx' } },
+    ]);
+    await expect(relay.submit(submission)).resolves.toEqual({ txHash: 'tx' });
+  });
+
+  it('does not repeat the submission itself', async () => {
+    const { relay, calls } = relayWith([{ lost: true, body: {} }]);
+    await expect(relay.submit(submission)).rejects.toThrow('fetch failed');
+    expect(calls).toHaveLength(1);
+  });
+
   it('registers an address and waits until the registry has it', async () => {
     const { relay, calls } = relayWith([
       { status: 202, body: { address: 'GABC', status: 'accepted' } },
@@ -84,8 +103,10 @@ describe('shared account relay', () => {
       { body: { address: 'GABC', status: 'registered' } },
     ]);
     await relay.registerAddress('AAAA');
-    expect(calls[0]!.body).toEqual({ authorization: 'AAAA' });
-    expect(calls.at(-1)!.url).toBe('https://relay.test/shared-account-addresses/GABC');
+    expect(calls.map(({ body }) => body)).toEqual(
+      Array.from({ length: 3 }, () => ({ authorization: 'AAAA' })),
+    );
+    expect(calls.at(-1)!.url).toBe('https://relay.test/shared-account-addresses/state');
   });
 
   it('reports an address that was refused', async () => {

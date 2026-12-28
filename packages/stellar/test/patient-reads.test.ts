@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPatientReads } from '../src/rpc/patient-reads.js';
+import { createPatientReads, isNodeBehind } from '../src/rpc/patient-reads.js';
 
 const BUSY = { code: -32_004, message: 'preflight queue full; retry later' };
 
@@ -33,6 +33,22 @@ describe('reads from a public node', () => {
     });
     await expect(refused).rejects.toThrow('HostError');
     expect(asked).toBe(1);
+  });
+
+  it('asks again about a known account only when told so', async () => {
+    const missing = new Error('Account not found: GABC');
+    const answers = async (read: ReturnType<typeof createPatientReads>) => {
+      let asked = 0;
+      return read(async () => {
+        asked += 1;
+        if (asked === 1) {
+          throw missing;
+        }
+        return 'answer';
+      });
+    };
+    await expect(answers(createPatientReads([0]))).rejects.toBe(missing);
+    expect(await answers(createPatientReads([0], isNodeBehind))).toBe('answer');
   });
 
   it('never asks more than four things at once', async () => {

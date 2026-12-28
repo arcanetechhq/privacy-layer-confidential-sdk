@@ -55,7 +55,7 @@ const changeLines = (
   ...members.map((member, place) => `Member ${place + 1}: ${member}`),
 ];
 
-/** What the wallet shows. Names and comments are left out: other people write them. */
+/** What the wallet shows. Names are left out: other people write them. */
 export async function consentText(
   runtime: Runtime,
   book: Book,

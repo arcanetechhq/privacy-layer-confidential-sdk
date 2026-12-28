@@ -1,12 +1,13 @@
 import type { Book, BookStatus, Runtime, TeamEntry } from './book.js';
 import { isClosed } from './closing.js';
+import { copyMark } from './copy-mark.js';
 import { namer } from './namer.js';
-import { plainText } from './book.js';
+import { viewId } from './book.js';
 import { peopleOf, teamName } from './names.js';
 import { contractFromPair, fieldHex, samePoint, type Pair } from './core.js';
 import { withReceipt, type Receipt } from './receipts.js';
 import { largest, total } from './note-choice.js';
-import { payeeOf, summarize, type RequestSummary } from './requests.js';
+import { kindOf, payeeOf, summarize, type RequestSummary } from './requests.js';
 import type { AccountState, RequestState, RequestStatus } from './state.js';
 
 export type SharedAccountMember = {
@@ -30,7 +31,6 @@ export type SharedAccountRequest = {
   author: string | undefined;
   /** Unix time in milliseconds. */
   expiresAt: number;
-  comment: string;
   /** Computed from what is signed. Empty for a merge and for a team change. */
   summary: RequestSummary;
   /**
@@ -86,6 +86,8 @@ export type SharedAccountView = {
   isClosed: boolean;
   /** False while the pool shows an operation this device has not seen. Then nothing can be signed. */
   isUpToDate: boolean;
+  /** A copy was made with `exportCopy()` on this device, and the account was used since. Such a copy is of no use. */
+  needsNewCopy: boolean;
   team: SharedAccountTeam | undefined;
   balances: SharedAccountBalance[];
   /** Payments that can never be spent, because their sender made them wrong. */
@@ -96,7 +98,7 @@ export type SharedAccountView = {
 };
 
 /** An application shares what it found in the pool even if its owner has not looked at the account. */
-const SENT_BY_ITSELF: ReadonlySet<string> = new Set(['operation', 'incoming']);
+const SENT_BY_ITSELF: ReadonlySet<string> = new Set(['operation', 'payments']);
 
 function viewTeam(
   runtime: Runtime,
@@ -165,11 +167,10 @@ function viewRequest(
   const recipient = isChange ? undefined : payeeOf(message);
   return {
     id: fieldHex(message.request.id),
-    kind: isChange ? 'team-change' : message.purpose,
+    kind: isChange ? 'team-change' : kindOf(message.request),
     status: request.status,
     author: name(request.author),
     expiresAt: Number(message.expiresAt),
-    comment: isChange ? '' : plainText(message.comment),
     summary: summarize(message.request),
     ...(recipient ? { recipient } : {}),
     ...(isChange
@@ -220,7 +221,7 @@ export function viewAccount(
 ): SharedAccountView {
   const { state } = known;
   return {
-    id: fieldHex(book.account.id),
+    id: viewId(book),
     address: known.address,
     name: book.ownName ?? teamName(book),
     teamName: teamName(book),
@@ -229,6 +230,7 @@ export function viewAccount(
     isMember: state.now !== undefined,
     isClosed: isClosed(book),
     isUpToDate: known.isUpToDate,
+    needsNewCopy: book.copied !== undefined && book.copied !== copyMark(book, state),
     team: viewTeam(runtime, book, state.now),
     balances: state.now ? balances(state) : [],
     unreadablePayments: book.unreadable.length,
