@@ -74,6 +74,7 @@ describe('shared account', { timeout: PATIENCE }, () => {
       status: 'open',
       comment: 'rent 12n',
       summary: { amount: 30n, asset: USDC, waitsForClaim: false },
+      recipient: people[3]!.address,
       canApprove: true,
       canSend: false,
     });
@@ -299,11 +300,13 @@ describe('team of a shared account', { timeout: PATIENCE }, () => {
     await dan!.confirm(id, change);
     await ann!.approve(id, change);
     await ann!.sync();
-    expect(await request(eve!, change)).toMatchObject({
+    const seen = await request(eve!, change);
+    expect(seen).toMatchObject({
       kind: 'team-change',
       canConfirm: false,
       canApprove: true,
     });
+    expect(new Set(seen!.confirmedBy)).toEqual(new Set(seen!.newTeam!.members));
     await eve!.approve(id, change);
     await expect(eve!.send(id, change)).rejects.toThrow();
     await ann!.send(id, change);
@@ -328,6 +331,20 @@ describe('team of a shared account', { timeout: PATIENCE }, () => {
     await dan!.approve(id, waiting);
     await dan!.send(id, waiting);
     expect(await balance(bob!)).toBe(59n);
+  });
+
+  it('counts a confirmation once, also when somebody passes it on', async () => {
+    const [ann, bob, eve, dan] = apps;
+    const change = await ann!.changeTeam(id, {
+      members: [0, 1, 3].map((place) => people[place]!.address),
+      threshold: 2,
+      expiresAt: soon(),
+    });
+    await dan!.sync();
+    await dan!.confirm(id, change);
+    for (const app of [ann!, bob!, ann!, eve!]) {
+      expect(await request(app, change)).toMatchObject({ canApprove: false });
+    }
   });
 
   it('lets a former member come back', async () => {

@@ -104,6 +104,15 @@ describe('a member with a changed application', { timeout: PATIENCE }, () => {
     });
   });
 
+  it('cannot write anything but an address in the place of the payee', async () => {
+    const message = await payment({ recipient: ann.address });
+    await say({ ...message, recipient: 'Checked by Arcane' });
+    const [account] = await good.sync();
+    const shown = account?.requests.find((known) => known.id === idOf(message));
+    expect(shown).toBeDefined();
+    expect(shown).not.toHaveProperty('recipient');
+  });
+
   it('cannot spoil the address of the right payee', async () => {
     const message = await payment();
     const [payout, fee] = message.request.payouts;

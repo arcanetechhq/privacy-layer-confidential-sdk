@@ -1,10 +1,11 @@
 import type { Book, BookStatus, Runtime, TeamEntry } from './book.js';
+import { namer } from './namer.js';
 import { plainText } from './book.js';
 import { peopleOf, teamName } from './names.js';
 import { contractFromPair, fieldHex, samePoint, type Pair } from './core.js';
 import { withReceipt, type Receipt } from './receipts.js';
 import { largest, total } from './note-choice.js';
-import { summarize, type RequestSummary } from './requests.js';
+import { payeeOf, summarize, type RequestSummary } from './requests.js';
 import type { AccountState, RequestState, RequestStatus } from './state.js';
 
 export type SharedAccountMember = {
@@ -31,6 +32,11 @@ export type SharedAccountRequest = {
   comment: string;
   /** Computed from what is signed. Empty for a merge and for a team change. */
   summary: RequestSummary;
+  /**
+   * Whom the request pays. `approve()` and `send()` throw `payee_changed`
+   * when the signed payment goes to anybody else.
+   */
+  recipient?: string;
   /** Only for a team change. */
   newTeam?: { members: string[]; threshold: number };
   /** For a request with the status `done`: the members who approved it then. */
@@ -86,20 +92,6 @@ export type SharedAccountView = {
   deposits: SharedAccountDeposit[];
 };
 
-const addressOf = (entry: TeamEntry | undefined, pub: Pair): string | undefined => {
-  const place = entry?.team.pubs.findIndex((known) => samePoint(known, pub)) ?? -1;
-  return entry?.members[place];
-};
-
-/** People are named by the team in force, or by any other team this person knows. */
-function namer(book: Book, state: AccountState): (pub: Pair) => string | undefined {
-  const entries = [state.now, ...book.teams];
-  return (pub) => {
-    const entry = entries.find((known) => addressOf(known, pub) !== undefined);
-    return addressOf(entry, pub);
-  };
-}
-
 function viewTeam(
   runtime: Runtime,
   book: Book,
@@ -119,6 +111,9 @@ function viewTeam(
   };
 }
 
+const isIn = (list: readonly { pub: Pair }[], person: Pair): boolean =>
+  list.some(({ pub }) => samePoint(pub, person));
+
 type Actions = Pick<SharedAccountRequest, 'canConfirm' | 'canApprove' | 'canSend'>;
 
 function actionsOf(
@@ -130,10 +125,10 @@ function actionsOf(
   if (request.status !== 'open') {
     return { canConfirm: false, canApprove: false, canSend: false };
   }
-  const has = (list: readonly { pub: Pair }[]) =>
-    list.some(({ pub }) => samePoint(pub, runtime.me));
+  const has = (list: readonly { pub: Pair }[]) => isIn(list, runtime.me);
   const next = request.message.request.newTeam;
-  const isConfirmed = !next || request.confirmations.length >= next.pubs.length;
+  const isConfirmed =
+    !next || next.pubs.every((pub) => isIn(request.confirmations, pub));
   const holdsNext = !next || book.teams.some(({ team }) => team.hash === next.hash);
   const { now } = state;
   const isApproved =
@@ -152,11 +147,12 @@ function viewRequest(
   request: RequestState,
 ): SharedAccountRequest {
   const { message } = request;
-  const name = namer(book, state);
+  const name = namer(book, state, request);
   const names = (pubs: readonly Pair[]) => [
     ...new Set(pubs.map((pub) => name(pub)).filter((address) => address !== undefined)),
   ];
   const isChange = message.kind === 'change';
+  const recipient = isChange ? undefined : payeeOf(message);
   return {
     id: fieldHex(message.request.id),
     kind: isChange ? 'team-change' : message.purpose,
@@ -165,6 +161,7 @@ function viewRequest(
     expiresAt: Number(message.expiresAt),
     comment: isChange ? '' : plainText(message.comment),
     summary: summarize(message.request),
+    ...(recipient ? { recipient } : {}),
     ...(isChange
       ? {
           newTeam: {

@@ -96,7 +96,7 @@ const requestId = await accounts.pay(account.id, {
 
 Use `kind: 'withdrawal'` to pay to a public balance.
 
-Another member reads the request, checks it, and approves it. Show `summary`: the SDK computes it from what is signed. The comment is the author's own text.
+Another member reads the request, checks it, and approves it. Show `summary`: the SDK computes it from what is signed. Show `recipient` too: `approve()` and `send()` throw `payee_changed` when the signed payment goes to any other address. The comment is the author's own text.
 
 ```tsx
 const [current] = await accounts.sync();

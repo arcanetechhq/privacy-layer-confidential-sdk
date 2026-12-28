@@ -1,3 +1,4 @@
+import { StrKey } from '@stellar/stellar-sdk';
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Runtime } from './book.js';
 import {
@@ -147,6 +148,16 @@ export function summarize(request: SharedRequest): RequestSummary {
     ...(payout.escrow ? { recipient: accountFromPair(payout.escrow.to) } : {}),
     fee: fee.value,
   };
+}
+
+/**
+ * Whom the request pays, for people to read. A private payment to a registered address carries only
+ * its key, so there it is the address the author named. Approving and sending compare it with the registry.
+ */
+export function payeeOf(message: PaymentMessage): string | undefined {
+  const named = message.recipient ?? '';
+  const signed = summarize(message.request).recipient;
+  return signed ?? (StrKey.isValidEd25519PublicKey(named) ? named : undefined);
 }
 
 export const refusePayee = (): never => {
