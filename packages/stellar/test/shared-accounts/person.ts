@@ -58,6 +58,8 @@ export class Person {
   readonly address: string;
   readonly secret = core.randomScalar();
   stored = new Map<string, string>();
+  /** Texts the wallet has shown. */
+  readonly shown: string[] = [];
   overrides: Partial<SharedAccountsConfig> = {};
 
   constructor(
@@ -96,6 +98,12 @@ export class Person {
           this.stored.set(key, value);
         },
       },
+      signMessage: async (message) => {
+        this.shown.push(message);
+        return Buffer.from(this.wallet.signMessage(message)).toString('base64');
+      },
+      describeAsset: (asset) =>
+        asset === USDC ? { code: 'USDC', decimals: 7 } : undefined,
       assets: [USDC, EURC],
       applicationId: APP.toString(),
       auditPublicKey: core.publicKey(4242n).map(String) as [string, string],

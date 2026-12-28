@@ -1,6 +1,8 @@
 import {
   approveRequest,
+  askAbout,
   confirmRequest,
+  signRequest,
   submitRequest,
   waitUntilDone,
 } from './actions.js';
@@ -17,7 +19,8 @@ import { readState } from './state.js';
 import { openStoreFile } from './store.js';
 import { proposeTeam, type TeamChangeIntent } from './team-change.js';
 import type { SharedAccountView } from './views.js';
-import { findRequest, teamInForce, Workspace } from './workspace.js';
+import { askWallet, consentText } from './wallet-consent.js';
+import { findRequest, teamInForce, Workspace, type Opened } from './workspace.js';
 
 /** Accounts that several people hold together: M of N members approve each operation. */
 export class SharedAccountsService {
@@ -103,7 +106,11 @@ export class SharedAccountsService {
     return workspace.inTurn(async () => {
       const { book, state } = await workspace.open(accountId);
       requireNotClosed(book);
-      const id = await proposeTeam(runtime, book, state, intent);
+      const id = await proposeTeam(runtime, book, state, {
+        ...intent,
+        ask: async (change) =>
+          askWallet(runtime, await consentText(runtime, book, 'Propose', change)),
+      });
       const requestId = fieldHex(id);
       const next = await workspace.open(accountId);
       await confirmRequest(runtime, next, requestId);
@@ -114,20 +121,24 @@ export class SharedAccountsService {
 
   /** "I hold the secrets of the next team." */
   confirm(accountId: string, requestId: string): Promise<void> {
-    return this.change(accountId, (opened) =>
-      confirmRequest(this.runtime, opened, requestId),
+    return this.change(
+      accountId,
+      (opened) => confirmRequest(this.runtime, opened, requestId),
+      () => askAbout(this.workspace, accountId, requestId, 'Confirm'),
     );
   }
 
-  /** Checks a request and signs it. Throws `needs_attention` with warnings that a person has to read first. */
+  /** Checks a request, shows it in the wallet, and signs it. Throws `needs_attention` with warnings that a person has to read first. */
   approve(
     accountId: string,
     requestId: string,
     options: { warningsRead?: boolean } = {},
   ): Promise<void> {
-    return this.change(accountId, (opened) =>
-      approveRequest(this.runtime, opened, requestId, options.warningsRead === true),
-    );
+    const { workspace } = this;
+    return workspace.inTurn(async () => {
+      await approveRequest(workspace, accountId, { requestId, ...options });
+      await workspace.open(accountId);
+    });
   }
 
   /** Tells the others "no". An approval given before stays valid until the request expires. */
@@ -159,9 +170,11 @@ export class SharedAccountsService {
   /** Does one thing with the newest state and reads the result back. */
   private change(
     accountId: string,
-    work: (opened: Awaited<ReturnType<Workspace['open']>>) => Promise<void>,
+    work: (opened: Opened) => Promise<void>,
+    ask?: () => Promise<void>,
   ): Promise<void> {
     return this.workspace.inTurn(async () => {
+      await ask?.();
       await work(await this.workspace.open(accountId));
       await this.workspace.open(accountId);
     });
@@ -173,12 +186,18 @@ export class SharedAccountsService {
   ): Promise<string> {
     const { workspace, runtime } = this;
     return workspace.inTurn(async () => {
-      const { book, state } = await workspace.open(accountId);
+      const { book } = await workspace.open(accountId);
       requireNotClosed(book);
       const message = await build();
-      await post(runtime, teamInForce(state), message);
       const requestId = fieldHex(message.request.id);
-      await approveRequest(runtime, await workspace.open(accountId), requestId, false);
+      const text = await consentText(runtime, book, 'Approve', message);
+      // Before anything leaves the device: after a refusal the others see no request.
+      await askWallet(runtime, text);
+      const { state, book: known } = await workspace.open(accountId);
+      requireNotClosed(known);
+      await post(runtime, teamInForce(state), message);
+      const opened = await workspace.open(accountId);
+      await signRequest({ runtime, opened }, { requestId, text });
       await workspace.open(accountId);
       return requestId;
     });
@@ -189,13 +208,18 @@ export class SharedAccountsService {
     requestId: string,
     kind: 'decline' | 'cancel',
   ): Promise<void> {
-    return this.change(accountId, async ({ state }) => {
+    const work = async ({ state }: Opened) => {
       const { message } = findRequest(state, requestId);
       await post(this.runtime, teamInForce(state), {
         kind,
         request: message.request.id,
       });
-    });
+    };
+    return kind === 'decline'
+      ? this.change(accountId, work)
+      : this.change(accountId, work, () =>
+          askAbout(this.workspace, accountId, requestId, 'Cancel'),
+        );
   }
 }
 

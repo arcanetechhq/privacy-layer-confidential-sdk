@@ -22,6 +22,8 @@ export type StellarSharedAccountsConfig = {
   exchangeOrigin: string;
   relay: SharedAccountRelay;
   storage: SharedAccountStorage;
+  signMessage: SharedAccountsConfig['signMessage'];
+  describeAsset?: SharedAccountsConfig['describeAsset'];
   /** Token contracts an account may hold. */
   assets: readonly string[];
   findNotes?: SharedAccountsConfig['findNotes'];
@@ -61,6 +63,7 @@ export async function createStellarSharedAccounts(
     relay: config.relay,
     prover: await createStellarSharedAccountProver(),
     storage: config.storage,
+    signMessage: config.signMessage,
     assets: config.assets,
     applicationId: network.applicationId,
     auditPublicKey,
@@ -68,6 +71,7 @@ export async function createStellarSharedAccounts(
       rpcServer: contractContext.rpcServer,
       networkPassphrase: network.networkPassphrase,
     }),
+    ...(config.describeAsset ? { describeAsset: config.describeAsset } : {}),
     ...(config.findNotes ? { findNotes: config.findNotes } : {}),
     ...(config.quoteFee ? { quoteFee: config.quoteFee } : {}),
   });

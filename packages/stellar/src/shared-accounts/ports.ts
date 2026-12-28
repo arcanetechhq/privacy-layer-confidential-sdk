@@ -73,6 +73,17 @@ export interface SharedAccountStorage {
   write(key: string, value: string): Promise<void>;
 }
 
+/**
+ * Shows a text in the wallet of the member and returns its SEP-53 signature in base64. Rejects when the person refuses.
+ * Called before every approval, team confirmation, and cancellation.
+ */
+export type SignMessage = (message: string) => Promise<string>;
+
+/** How the wallet text shows amounts of a token. Without it the text has the smallest units. */
+export type DescribeAsset = (
+  asset: string,
+) => { code: string; decimals: number } | undefined;
+
 export type SharedAccountsConfig = {
   member: {
     /** The wallet of this person. */
@@ -87,6 +98,8 @@ export type SharedAccountsConfig = {
   relay: SharedAccountRelay;
   prover: SharedAccountProver;
   storage: SharedAccountStorage;
+  signMessage: SignMessage;
+  describeAsset?: DescribeAsset;
   /** Token contracts an account may hold. */
   assets: readonly string[];
   /** `association.audit_id`, a decimal field element. */

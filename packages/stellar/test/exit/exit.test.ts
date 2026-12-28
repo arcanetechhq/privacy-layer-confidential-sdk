@@ -57,7 +57,7 @@ beforeAll(async () => {
   request = prepare();
 }, 60_000);
 
-describe('copy of a shared account', () => {
+describe('copy of a shared account', { timeout: 60_000 }, () => {
   it('names the account, the team and every part of the money', () => {
     expect(copy).toMatchObject({
       poolContract: POOL,

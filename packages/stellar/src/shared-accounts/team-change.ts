@@ -100,12 +100,25 @@ async function membersToBe(
   return entries;
 }
 
+async function tellNewcomers(
+  runtime: Runtime,
+  next: TeamEntry,
+  join: JoinMessage,
+  request: SharedRequest,
+): Promise<void> {
+  await post(runtime, next, { ...join, change: { ...join.change, request } });
+  await post(runtime, next, join.change);
+}
+
 /** Newcomers get everything in the channel of the next team. Those who leave get the public form in the present one. */
 export async function proposeTeam(
   runtime: Runtime,
   book: Book,
   known: AccountState,
-  intent: TeamChangeIntent,
+  intent: TeamChangeIntent & {
+    /** Called before anything leaves the device. */
+    ask: (change: ChangeMessage) => Promise<void>;
+  },
 ): Promise<bigint> {
   const state = requireInForce(known);
   const entries = await membersToBe(runtime, intent.members);
@@ -133,14 +146,11 @@ export async function proposeTeam(
       entries.filter((entry) => isIn(entry)),
     ),
   };
+  await intent.ask(publicChange);
   const newcomers = entries.filter((entry) => !isIn(entry));
   if (newcomers.length > 0) {
-    const next = { team, members, after: 0 };
-    await post(runtime, next, {
-      ...(await joinMessage(book, state, names)),
-      change: { ...publicChange, request },
-    });
-    await post(runtime, next, publicChange);
+    const join = { ...(await joinMessage(book, state, names)), change: publicChange };
+    await tellNewcomers(runtime, { team, members, after: 0 }, join, request);
   }
   await post(runtime, state.now, publicChange);
   if (names.length > 0) {

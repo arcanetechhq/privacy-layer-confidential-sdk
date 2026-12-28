@@ -33,6 +33,14 @@ const accounts = await createStellarSharedAccounts({
     read: async (key) => (await database.get(key)) ?? undefined,
     write: (key, value) => database.set(key, value),
   },
+  signMessage: async (message) => {
+    const { signedMessage } = await wallet.signMessage(message, {
+      address: walletAddress,
+    });
+    return signedMessage;
+  },
+  describeAsset: (asset) =>
+    asset === usdcContract ? { code: 'USDC', decimals: 7 } : undefined,
   assets: [usdcContract],
 });
 ```
@@ -40,7 +48,15 @@ const accounts = await createStellarSharedAccounts({
 - `member.secretHex` is the scalar of the wallet's registered private address. Every member needs a registered private address.
 - `exchangeOrigin` is the service where members leave requests for each other. Messages are encrypted before they leave the device.
 - `storage` gets encrypted text only. Keep it between visits.
+- `signMessage` opens the wallet of the member before every approval, team confirmation, and cancellation. The text has the action, the full amount, asset, addresses, and the network. It returns a [SEP-53](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md) signature in base64. After a refusal nothing is signed or sent, and the call throws `wallet_declined`. When another address signs, it throws `wrong_wallet`.
+- `describeAsset` gives the wallet text the code and the decimals of a token. Without it the text has the amount in the smallest units.
 - `assets` lists the token contracts the application supports. Money in other tokens is not shown.
+
+<Note>
+  The wallet text helps people notice a mistake. The network checks the member's
+  private-address key and not this signature, so the wallet does not protect from a
+  replaced application page.
+</Note>
 
 <Warning>
   Public nodes keep payments for a few days. Pass `findNotes` to read older payments

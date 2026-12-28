@@ -16,6 +16,10 @@ export class SharedAccountError extends Error {
       | 'bad_team'
       | 'bad_amount'
       | 'needs_attention'
+      /** The person refused in the wallet, or the wallet could not sign. */
+      | 'wallet_declined'
+      /** Another address than the one of the member is chosen in the wallet. */
+      | 'wrong_wallet'
       | 'unknown_account'
       | 'unknown_request',
     message: string,
