@@ -4,7 +4,8 @@ import { core, type Signature } from './core.js';
 import { SharedAccountError } from './errors.js';
 import type { ChangeMessage, PaymentMessage } from './messages.js';
 import { checkPayment } from './requests.js';
-import { buildSubmission, requireOpen } from './send.js';
+import { prepareSubmission, proveSubmission, requireOpen } from './send.js';
+import { requireNotSending, SENDING_MS } from './sending.js';
 import type { RequestState } from './state.js';
 import { approveChange, confirmChange } from './team-change.js';
 import { askWallet, consentText } from './wallet-consent.js';
@@ -127,21 +128,61 @@ export async function askAbout(
   const { book, state } = await workspace.open(accountId);
   const request = findRequest(state, requestId);
   requireOpen(request);
+  const { runtime } = workspace;
   if (action === 'Confirm') {
     requireChange(request.message);
+  } else {
+    requireNotSending(runtime, request);
   }
-  const { runtime } = workspace;
   await askWallet(runtime, await consentText(runtime, book, action, request.message));
 }
 
+const TIMED_OUT = 'settlement_timed_out';
+
+function wasRefused(error: unknown): boolean {
+  const { reason } = (error ?? {}) as { reason?: unknown };
+  return typeof reason === 'string' && reason !== TIMED_OUT;
+}
+
+/** Zero says that nothing is being sent any more. */
+const tellSending = (
+  runtime: Runtime,
+  { book, state }: Opened,
+  request: bigint,
+  until: number,
+): Promise<void> =>
+  post(runtime, book, teamInForce(state), {
+    kind: 'sending',
+    request,
+    until: BigInt(until),
+  });
+
+/** The others see that the request is being sent, until it is done or has surely failed. */
 async function attempt(
   { runtime }: Workspace,
-  { book, state, snapshot }: Opened,
+  opened: Opened,
   requestId: string,
 ): Promise<{ txHash?: string }> {
+  const { book, state, snapshot } = opened;
   const request = findRequest(state, requestId);
-  const submission = await buildSubmission(runtime, book, { state, snapshot, request });
-  return runtime.config.relay.submit(submission);
+  const operation = await prepareSubmission(runtime, book, {
+    state,
+    snapshot,
+    request,
+  });
+  const { id } = request.message.request;
+  await tellSending(runtime, opened, id, runtime.now() + SENDING_MS);
+  let isOnItsWay = false;
+  try {
+    const submission = await proveSubmission(runtime, operation);
+    isOnItsWay = true;
+    return await runtime.config.relay.submit(submission);
+  } catch (error) {
+    if (!isOnItsWay || wasRefused(error)) {
+      await tellSending(runtime, opened, id, 0);
+    }
+    throw error;
+  }
 }
 
 /** Another operation of the account may come first. Then this one is computed again, once. */

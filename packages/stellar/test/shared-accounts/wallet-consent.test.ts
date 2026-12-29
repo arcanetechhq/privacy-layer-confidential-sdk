@@ -110,7 +110,10 @@ describe('the wallet of a member', { timeout: PATIENCE }, () => {
       ...members.map((member, place) => `Member ${place + 1}: ${member}`),
     ];
     expect(ann.shown).toHaveLength(1);
-    expect(lastText(ann).slice(1, 6)).toEqual(['Action: Propose a new team', ...team]);
+    expect(lastText(ann).slice(1, 6)).toEqual([
+      'Action: Propose and approve a new team',
+      ...team,
+    ]);
     const eveApp = await eve.start();
     await eveApp.sync();
     await eveApp.confirm(id, requestId);

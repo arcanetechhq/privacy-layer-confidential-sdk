@@ -46,11 +46,12 @@ async function whatToSend(
   return { request: message.request, notes: notesFor(message, state.money) };
 }
 
-export async function buildSubmission(
+/** Everything that can be checked before the long work of proving. */
+export async function prepareSubmission(
   runtime: Runtime,
   book: Book,
   input: SendInput,
-): Promise<SharedAccountSubmission> {
+): Promise<sharedAccount.SharedOperation> {
   const { record, now } = input.state;
   requireOpen(input.request);
   if (record === undefined || !now) {
@@ -63,8 +64,8 @@ export async function buildSubmission(
       `${approvals.length} of ${now.team.threshold} approvals.`,
     );
   }
-  const { auditPublicKey, pool, prover } = runtime.config;
-  const operation = core.prepareOperation({
+  const { auditPublicKey } = runtime.config;
+  return core.prepareOperation({
     account: book.account,
     record,
     approvals,
@@ -72,6 +73,12 @@ export async function buildSubmission(
     tree: input.snapshot,
     auditKey: [BigInt(auditPublicKey[0]), BigInt(auditPublicKey[1])],
   });
+}
+
+export async function proveSubmission(
+  { config: { pool, prover } }: Runtime,
+  operation: sharedAccount.SharedOperation,
+): Promise<SharedAccountSubmission> {
   const { keys, audit } = operation;
   return {
     ...(await prover.prove(operation)),

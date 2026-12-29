@@ -1,15 +1,20 @@
-import type { Book, BookStatus, Runtime, TeamEntry } from './book.js';
+import {
+  viewId,
+  type Book,
+  type BookStatus,
+  type Runtime,
+  type TeamEntry,
+} from './book.js';
 import { isClosed } from './closing.js';
 import { oldCopy, type OldCopy } from './copy-mark.js';
-import { namer } from './namer.js';
-import { isUnsent, viewId } from './book.js';
+import { contractFromPair, samePoint } from './core.js';
+import { isIntroduction } from './messages.js';
 import { peopleOf, teamName } from './names.js';
-import { contractFromPair, fieldHex, samePoint, type Pair } from './core.js';
-import { withReceipt, type Receipt } from './receipts.js';
 import { largest, total } from './note-choice.js';
-import { canPackInvitation, subjectOf } from './passing.js';
-import { kindOf, payeeOf, summarize, type RequestSummary } from './requests.js';
-import type { AccountState, RequestState, RequestStatus } from './state.js';
+import { canPackInvitation } from './passing.js';
+import { withReceipt, type Receipt } from './receipts.js';
+import { viewRequest, type SharedAccountRequest } from './request-view.js';
+import type { AccountState } from './state.js';
 
 export type SharedAccountMember = {
   /** Wallet address. */
@@ -23,37 +28,6 @@ export type SharedAccountTeam = {
   members: SharedAccountMember[];
   /** How many approvals a request needs. */
   threshold: number;
-};
-
-export type SharedAccountRequest = {
-  id: string;
-  kind: 'payment' | 'withdrawal' | 'merge' | 'team-change';
-  status: RequestStatus;
-  author: string | undefined;
-  /** Unix time in milliseconds. */
-  expiresAt: number;
-  /** Computed from what is signed. Empty for a merge and for a team change. */
-  summary: RequestSummary;
-  /**
-   * Whom the request pays. `approve()` and `send()` throw `payee_changed`
-   * when the signed payment goes to anybody else.
-   */
-  recipient?: string;
-  /** Only for a team change. */
-  newTeam?: { members: string[]; threshold: number };
-  /** For a request with the status `done`: the members who approved it then. */
-  approvedBy: string[];
-  approvalsNeeded: number;
-  /** Members of the next team who have confirmed that they hold its secrets. */
-  confirmedBy: string[];
-  declinedBy: string[];
-  canConfirm: boolean;
-  canApprove: boolean;
-  canSend: boolean;
-  /** Something this person said about the request has not reached the exchange. `exportRequest()` passes it on. */
-  isUnsent: boolean;
-  /** Only for a request with the status `done`, and only when a member saw it in time. */
-  receipt?: Receipt;
 };
 
 export type SharedAccountBalance = {
@@ -91,6 +65,8 @@ export type SharedAccountView = {
   isUpToDate: boolean;
   /** What is wrong with the last copy of `exportCopy()` on this device: a team change made it `useless`, it is `behind` an operation, or it `lacks_money` that came later. */
   oldCopy: OldCopy | undefined;
+  /** Who told this person about the account: its creator, or the member who proposed the team they joined with. */
+  invitedBy?: string;
   team: SharedAccountTeam | undefined;
   balances: SharedAccountBalance[];
   /** Payments that can never be spent, because their sender made them wrong. */
@@ -130,74 +106,27 @@ function viewTeam(
   };
 }
 
-const isIn = (list: readonly { pub: Pair }[], person: Pair): boolean =>
-  list.some(({ pub }) => samePoint(pub, person));
-
-type Actions = Pick<SharedAccountRequest, 'canConfirm' | 'canApprove' | 'canSend'>;
-
-function actionsOf(
-  runtime: Runtime,
-  book: Book,
-  state: AccountState,
-  request: RequestState,
-): Actions {
-  if (request.status !== 'open') {
-    return { canConfirm: false, canApprove: false, canSend: false };
+function whoInvited(book: Book, state: AccountState): string | undefined {
+  const [known] = book.teams;
+  const first = book.items.find(
+    ({ message, team }) => isIntroduction(message) && team === known?.team.hash,
+  );
+  if (!first) {
+    return undefined;
   }
-  const has = (list: readonly { pub: Pair }[]) => isIn(list, runtime.me);
-  const next = request.message.request.newTeam;
-  const isConfirmed =
-    !next || next.pubs.every((pub) => isIn(request.confirmations, pub));
-  const holdsNext = !next || book.teams.some(({ team }) => team.hash === next.hash);
-  const { now } = state;
-  const isApproved =
-    now !== undefined && BigInt(request.approvals.length) >= now.team.threshold;
-  return {
-    canConfirm: next !== undefined && holdsNext && !has(request.confirmations),
-    canApprove: now !== undefined && isConfirmed && !has(request.approvals),
-    canSend: isApproved && isConfirmed && holdsNext,
-  };
-}
-
-function viewRequest(
-  runtime: Runtime,
-  book: Book,
-  state: AccountState,
-  request: RequestState,
-): SharedAccountRequest {
-  const { message } = request;
-  const name = namer(book, state, request);
-  const names = (pubs: readonly Pair[]) => [
-    ...new Set(pubs.map((pub) => name(pub)).filter((address) => address !== undefined)),
-  ];
-  const isChange = message.kind === 'change';
-  const recipient = isChange ? undefined : payeeOf(message);
-  return {
-    id: fieldHex(message.request.id),
-    kind: isChange ? 'team-change' : kindOf(message.request),
-    status: request.status,
-    author: name(request.author),
-    expiresAt: Number(message.expiresAt),
-    summary: summarize(message.request),
-    ...(recipient ? { recipient } : {}),
-    ...(isChange
-      ? {
-          newTeam: {
-            members: [...message.members],
-            threshold: Number(message.request.newTeam?.threshold ?? 0n),
-          },
-        }
-      : {}),
-    approvedBy: names(request.approvals.map(({ pub }) => pub)),
-    approvalsNeeded: Number(request.team?.team.threshold ?? 0n),
-    confirmedBy: names(request.confirmations.map(({ pub }) => pub)),
-    declinedBy: names(request.declinedBy),
-    ...actionsOf(runtime, book, state, request),
-    isUnsent: book.items.some(
-      (item) => isUnsent(item) && subjectOf(item.message) === message.request.id,
-    ),
-    ...(request.operation ? withReceipt(book, request.operation.at) : {}),
-  };
+  // Somebody could repeat the message of another member, but not the signature inside it.
+  const by =
+    first.message.kind === 'join'
+      ? first.message.change.request.newTeam?.by
+      : undefined;
+  const who = by ?? first.from;
+  for (const entry of [known, state.now, ...book.teams]) {
+    const place = entry?.team.pubs.findIndex((pub) => samePoint(pub, who)) ?? -1;
+    if (entry && place !== -1) {
+      return entry.members[place];
+    }
+  }
+  return undefined;
 }
 
 const deposits = (book: Book): SharedAccountDeposit[] =>
@@ -230,6 +159,7 @@ export function viewAccount(
   known: { state: AccountState; address: string; isUpToDate: boolean },
 ): SharedAccountView {
   const { state } = known;
+  const invitedBy = whoInvited(book, state);
   return {
     id: viewId(book),
     address: known.address,
@@ -241,6 +171,7 @@ export function viewAccount(
     isClosed: isClosed(book),
     isUpToDate: known.isUpToDate,
     oldCopy: oldCopy(book, state),
+    ...(invitedBy ? { invitedBy } : {}),
     team: viewTeam(runtime, book, state.now),
     balances: state.now ? balances(state) : [],
     unreadablePayments: book.unreadable.length,

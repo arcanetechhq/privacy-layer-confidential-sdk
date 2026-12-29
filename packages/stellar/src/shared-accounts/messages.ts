@@ -62,7 +62,10 @@ export type SharedMessage =
       request: bigint;
       confirmation: sharedAccount.Confirmation;
     }
-  | { kind: 'decline' | 'cancel'; request: bigint }
+  /** `at`: when the author of the message said it, for people to read. */
+  | { kind: 'decline' | 'cancel'; request: bigint; at?: bigint }
+  /** The author of the message sends the request now, at most until this moment. Zero: it did not work. */
+  | { kind: 'sending'; request: bigint; until: bigint }
   | { kind: 'rename'; name: string }
   | { kind: 'people'; people: People }
   | { kind: 'operation'; operation: PublishedOperation; receipt?: Receipt }

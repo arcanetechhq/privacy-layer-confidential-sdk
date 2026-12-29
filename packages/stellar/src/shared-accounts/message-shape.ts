@@ -70,6 +70,9 @@ const isAssetOrNothing = (asset: unknown): boolean =>
 const always = () => true;
 const namesRequest = ({ request }: { request: bigint }) => isNumber(request);
 
+const saysNo = (message: { request: bigint; at?: bigint }) =>
+  namesRequest(message) && (message.at === undefined || isNumber(message.at));
+
 const CHECKS: Checks = {
   request: (message) =>
     isRequest(message) && !message.request.newTeam && isAssetOrNothing(message.asset),
@@ -79,8 +82,9 @@ const CHECKS: Checks = {
     namesRequest(message) &&
     isSignature(message.confirmation) &&
     isNumber(message.confirmation.leaf),
-  decline: namesRequest,
-  cancel: namesRequest,
+  decline: saysNo,
+  cancel: saysNo,
+  sending: (message) => namesRequest(message) && isNumber(message.until),
   operation: isOperation,
   payments: ({ payments }) => payments.every((payment) => isPayment(payment)),
   closed: ({ nullifier }) => isNumber(nullifier),
@@ -100,6 +104,7 @@ const SHORT: ReadonlySet<string> = new Set([
   'confirmation',
   'decline',
   'cancel',
+  'sending',
   'closed',
   'rename',
   'opened',

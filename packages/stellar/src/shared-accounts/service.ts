@@ -6,6 +6,7 @@ import {
   submitRequest,
   waitUntilDone,
 } from './actions.js';
+import { agree, forgetAgreed } from './agreed.js';
 import { createRuntime, type Runtime } from './book.js';
 import { post } from './channels.js';
 import { requireNotClosed } from './closing.js';
@@ -17,6 +18,8 @@ import { packInvitation, packRequest } from './passing.js';
 import type { OpenedFile } from './unpacking.js';
 import type { SharedAccountsConfig } from './ports.js';
 import { buildMerge, buildPayment, type PaymentIntent } from './requests.js';
+import { requireNotSending } from './sending.js';
+import { signAgreed } from './sign-agreed.js';
 import { readState } from './state.js';
 import { openStoreFile } from './store.js';
 import { proposeTeam, type TeamChangeIntent } from './team-change.js';
@@ -41,6 +44,7 @@ export class SharedAccountsService {
   sync(): Promise<SharedAccountView[]> {
     return this.workspace.inTurn(async () => {
       await this.workspace.sync();
+      await signAgreed(this.workspace);
       return this.workspace.views();
     });
   }
@@ -102,17 +106,21 @@ export class SharedAccountsService {
     );
   }
 
-  /** Prepares a team change. Everybody of the next team confirms it, then the present team approves it. */
+  /** Everybody of the next team confirms it, then the present team approves it. `sync()` adds the approval of the author then. */
   changeTeam(accountId: string, intent: TeamChangeIntent): Promise<string> {
     const { workspace, runtime } = this;
     return workspace.inTurn(async () => {
       const { book, state } = await workspace.open(accountId);
       requireNotClosed(book);
+      let text = '';
       const id = await proposeTeam(runtime, book, state, {
         ...intent,
-        ask: async (change) =>
-          askWallet(runtime, await consentText(runtime, book, 'Propose', change)),
+        ask: async (change) => {
+          text = await consentText(runtime, book, 'Propose', change);
+          await askWallet(runtime, text);
+        },
       });
+      agree(book, { request: id, text });
       const requestId = fieldHex(id);
       const next = await workspace.open(accountId);
       await confirmRequest(runtime, next, requestId);
@@ -238,10 +246,14 @@ export class SharedAccountsService {
     kind: 'decline' | 'cancel',
   ): Promise<void> {
     const work = async ({ book, state }: Opened) => {
-      const { message } = findRequest(state, requestId);
+      const request = findRequest(state, requestId);
+      const { id } = request.message.request;
+      forgetAgreed(book, id);
+      requireNotSending(this.runtime, request);
       await post(this.runtime, book, teamInForce(state), {
         kind,
-        request: message.request.id,
+        request: id,
+        at: BigInt(this.runtime.now()),
       });
     };
     return kind === 'decline'

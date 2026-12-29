@@ -41,6 +41,8 @@ export type Book = {
   people: People;
   status: BookStatus;
   invites: Invite[];
+  /** Team changes this person has agreed to in the wallet, with the text they saw there. Signed when everybody has confirmed. */
+  agreed?: { request: bigint; text: string }[];
   /** Created here and not yet registered or announced. */
   unfinished?: boolean;
   /** For somebody who joined later: what the inviting member told about the former teams. */

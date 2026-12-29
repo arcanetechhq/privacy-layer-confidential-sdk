@@ -59,7 +59,8 @@ const changeLines = (
   action: ConsentAction,
   { members, request }: ChangeMessage,
 ): string[] => [
-  `Action: ${action} a new team`,
+  // The author approves with the same signature, and it counts when everybody has confirmed.
+  `Action: ${action === 'Propose' ? 'Propose and approve' : action} a new team`,
   `Approvals needed: ${request.newTeam?.threshold ?? 0n} of ${members.length}`,
   ...members.map((member, place) => `Member ${place + 1}: ${member}`),
 ];

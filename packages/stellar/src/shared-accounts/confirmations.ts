@@ -1,0 +1,68 @@
+import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
+import type { Book, TeamEntry } from './book.js';
+import { core } from './core.js';
+import type { ChangeMessage } from './messages.js';
+import type { RequestState } from './state.js';
+
+type PublicTeam = sharedAccount.PublicTeam;
+
+const checked = new WeakMap<object, Map<string, boolean>>();
+
+const byOf = (change: ChangeMessage) => {
+  const by = change.request.newTeam?.by;
+  return by ? { by } : {};
+};
+
+/** The change with the secrets of the next team, if this person has them. */
+export function openChange(
+  book: Book,
+  change: ChangeMessage,
+): sharedAccount.SharedRequest {
+  const { request } = change;
+  const team = book.teams.find(
+    (known) => known.team.hash === request.newTeam?.hash,
+  )?.team;
+  return { ...request, ...(team ? { newTeam: { ...team, ...byOf(change) } } : {}) };
+}
+
+/** Confirmations are made for the team that approves the change. After the end of the request it may be any earlier one. */
+function teamsBefore(
+  book: Book,
+  { operation, team }: RequestState,
+  now: TeamEntry | undefined,
+): PublicTeam[] {
+  const known = [team?.team, now?.team, book.joined?.now];
+  const all = operation ? [...known, ...book.teams.map((entry) => entry.team)] : known;
+  return all.filter((entry) => entry !== undefined);
+}
+
+/** One valid confirmation of each member of the next team. Anybody in a channel can write anything there. */
+export function goodConfirmations(
+  book: Book,
+  state: RequestState,
+  now: TeamEntry | undefined,
+): sharedAccount.Confirmation[] {
+  const { message, confirmations } = state;
+  if (message.kind !== 'change') {
+    return [];
+  }
+  const request = openChange(book, message);
+  const teams = teamsBefore(book, state, now);
+  const isGood = (given: sharedAccount.Confirmation, team: PublicTeam): boolean => {
+    const known = checked.get(given) ?? new Map<string, boolean>();
+    const key = `${request.id},${team.hash},${request.newTeam && 'epochSecret' in request.newTeam}`;
+    const good =
+      known.get(key) ?? core.isConfirmation(book.account, request, team, given);
+    known.set(key, good);
+    checked.set(given, known);
+    return good;
+  };
+  const good = new Map<string, sharedAccount.Confirmation>();
+  for (const given of confirmations) {
+    const who = given.pub.join(',');
+    if (!good.has(who) && teams.some((team) => isGood(given, team))) {
+      good.set(who, given);
+    }
+  }
+  return [...good.values()];
+}

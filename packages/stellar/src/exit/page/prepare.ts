@@ -3,7 +3,17 @@ import { ExitError } from '../exit-error.js';
 import type { ExitNetwork } from '../network.js';
 import { refreshCopy } from '../refresh.js';
 import { prepareExit } from '../request.js';
-import { action, element, facts, field, list, show, tell } from './dom.js';
+import {
+  action,
+  element,
+  facts,
+  field,
+  list,
+  person,
+  show,
+  tell,
+  wayBack,
+} from './dom.js';
 import { describeMoney } from './money.js';
 import { showReview } from './review.js';
 
@@ -40,7 +50,7 @@ function form(
       signers: boxes.filter(({ box }) => box.checked).map(({ member }) => member),
       validUntilLedger: await network.ledgerIn(Number(hours.value) || HOURS),
     });
-    await showReview(request, network);
+    await showReview(request, { network, back: wayBack(), names: copy.names ?? {} });
     tell('Nothing is sent yet. Sign it, then pass the file to the other signers.');
   };
   return element(
@@ -49,7 +59,7 @@ function form(
     field('Send everything to this Stellar address', to),
     element('h3', {}, `Who signs, at least ${copy.threshold}`),
     ...boxes.map(({ member, box }) =>
-      element('label', { className: 'check' }, box, element('code', {}, member)),
+      element('label', { className: 'check' }, box, person(member, copy.names)),
     ),
     field('Hours for collecting the signatures', hours),
     action('Next', prepare, 'primary'),
@@ -81,6 +91,7 @@ async function latest(
 export async function showPrepare(
   given: ExitCopy,
   network: ExitNetwork,
+  back: () => HTMLElement,
 ): Promise<void> {
   const { copy, notes: found } = await latest(given, network);
   const { parts, isOutdated, isClosed } = await network.checkCopy(copy);
@@ -96,6 +107,7 @@ export async function showPrepare(
     ...(parts.length === 0 ? ['No money is left that this copy can withdraw.'] : []),
   ];
   show(
+    back(),
     element('h2', {}, 'Withdraw the money of the account'),
     facts([
       ['Account', copy.address],

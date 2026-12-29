@@ -7,6 +7,7 @@ import { copyMark } from './copy-mark.js';
 import { core, fieldHex } from './core.js';
 import { SharedAccountError } from './errors.js';
 import { accountAddress } from './members.js';
+import { peopleOf } from './names.js';
 import { teamInForce, type Opened } from './workspace.js';
 
 /** The network forgets the operations in which the money and the team were published. This copy does not. */
@@ -28,6 +29,9 @@ export async function exportCopy(
     registryContract: runtime.config.registryContract,
     address: await accountAddress(account),
     members: [...members],
+    names: Object.fromEntries(
+      peopleOf(book).filter(([address]) => members.includes(address)),
+    ),
     threshold: Number(team.threshold),
     recordNullifier: fieldHex(core.recordOf(account, record)),
     isClosed: isClosed(book),

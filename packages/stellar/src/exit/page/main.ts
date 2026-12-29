@@ -3,9 +3,11 @@ import { Networks } from '@stellar/stellar-sdk';
 import { readExitCopy } from '../copy.js';
 import { ExitNetwork } from '../network.js';
 import { readExitRequest } from '../request.js';
-import { element, field, files, show, tell } from './dom.js';
+import { element, field, files, show, tell, wayBack } from './dom.js';
 import { showPrepare } from './prepare.js';
 import { showReview } from './review.js';
+
+type WayBack = ReturnType<typeof wayBack>;
 
 /** Some code the page uses expects the `Buffer` of Node.js. Applications provide it, and a page alone does not. */
 Object.assign(globalThis, { Buffer });
@@ -34,11 +36,11 @@ function start(): void {
   const open =
     <T extends { networkPassphrase: string }>(
       read: (text: string) => T | Promise<T>,
-      next: (value: T, network: ExitNetwork) => Promise<void>,
+      next: (value: T, network: ExitNetwork, back: WayBack) => Promise<void>,
     ) =>
     async ([text = '']: string[]) => {
       const value = await read(text);
-      await next(value, connect(value.networkPassphrase));
+      await next(value, connect(value.networkPassphrase), wayBack());
       tell('');
     };
   show(
@@ -48,7 +50,14 @@ function start(): void {
       'I have a copy of the account',
       files(open((text) => readExitCopy(text, password.value), showPrepare)),
     ),
-    field('Somebody sent me a file to sign', files(open(readExitRequest, showReview))),
+    field(
+      'Somebody sent me a file to sign',
+      files(
+        open(readExitRequest, (request, network, back) =>
+          showReview(request, { network, back, names: {} }),
+        ),
+      ),
+    ),
     element(
       'details',
       {},

@@ -12,6 +12,7 @@ import {
 } from './core.js';
 import { requestId, type ChangeMessage, type PaymentMessage } from './messages.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
+import { goodConfirmations } from './confirmations.js';
 import { canBeApproved, goodApprovals, wasDeclined } from './voting.js';
 
 export type RequestStatus =
@@ -38,6 +39,12 @@ export type RequestState = {
   approvals: sharedAccount.Signature[];
   confirmations: sharedAccount.Confirmation[];
   declinedBy: Pair[];
+  /** Until when each member who sends it may still be sending. */
+  sending: Map<string, { from: Pair; until: number; attempts: number }>;
+  /** When the first refusal of each member came, as they say. */
+  declinedAt: Map<string, number | undefined>;
+  /** When its author cancelled it, as they say. */
+  cancelledAt?: number;
 };
 
 export type AccountState = {
@@ -93,41 +100,78 @@ function collectRequests(book: Book): Map<bigint, RequestState> {
       approvals: [],
       confirmations: [],
       declinedBy: [],
+      declinedAt: new Map(),
+      sending: new Map(),
     });
   }
   return requests;
 }
 
-function addAnswers(book: Book, requests: Map<bigint, RequestState>): void {
-  for (const { message, from } of book.items) {
-    if (!('request' in message) || typeof message.request !== 'bigint') {
-      continue;
-    }
-    const state = requests.get(message.request);
-    if (!state) {
-      continue;
-    }
-    if (message.kind === 'cancel' && samePoint(from, state.author)) {
-      state.status = 'cancelled';
-    } else
-      switch (message.kind) {
-        case 'decline': {
-          state.declinedBy.push(from);
+const timeOf = (at: bigint | undefined) => (at === undefined ? undefined : Number(at));
 
-          break;
-        }
-        case 'approval': {
-          state.approvals.push(message.signature);
+function cancel(state: RequestState, at: bigint | undefined): void {
+  if (state.status === 'cancelled') {
+    return;
+  }
+  state.status = 'cancelled';
+  const time = timeOf(at);
+  if (time !== undefined) {
+    state.cancelledAt = time;
+  }
+}
 
-          break;
-        }
-        case 'confirmation': {
-          state.confirmations.push(message.confirmation);
+function addDecline(state: RequestState, from: Pair, at: bigint | undefined): void {
+  state.declinedBy.push(from);
+  const key = from.join(',');
+  if (!state.declinedAt.has(key)) {
+    state.declinedAt.set(key, timeOf(at));
+  }
+}
 
-          break;
-        }
-        // No default
+function addSending(state: RequestState, from: Pair, moment: bigint): void {
+  const key = from.join(',');
+  const before = state.sending.get(key)?.attempts ?? 0;
+  const until = Number(moment);
+  const attempts = until > 0 ? before + 1 : before;
+  state.sending.set(key, { from, until, attempts });
+}
+
+function addAnswer(state: RequestState, { message, from }: Item): void {
+  switch (message.kind) {
+    case 'cancel': {
+      if (samePoint(from, state.author)) {
+        cancel(state, message.at);
       }
+      break;
+    }
+    case 'decline': {
+      addDecline(state, from, message.at);
+      break;
+    }
+    case 'sending': {
+      addSending(state, from, message.until);
+      break;
+    }
+    case 'approval': {
+      state.approvals.push(message.signature);
+      break;
+    }
+    case 'confirmation': {
+      state.confirmations.push(message.confirmation);
+      break;
+    }
+    // No default
+  }
+}
+
+function addAnswers(book: Book, requests: Map<bigint, RequestState>): void {
+  for (const item of book.items) {
+    const { message } = item;
+    const isAnswer = 'request' in message && typeof message.request === 'bigint';
+    const state = isAnswer ? requests.get(message.request as bigint) : undefined;
+    if (state) {
+      addAnswer(state, item);
+    }
   }
 }
 
@@ -196,6 +240,7 @@ export function readState(runtime: Runtime, book: Book): AccountState {
     } else {
       request.team = now;
     }
+    request.confirmations = goodConfirmations(book, request, now);
     request.approvals = request.team ? goodApprovals(book, request, request.team) : [];
     request.status = statusOf(runtime, book, request, record);
   }

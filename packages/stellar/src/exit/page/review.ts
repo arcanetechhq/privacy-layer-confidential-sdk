@@ -6,7 +6,18 @@ import {
   signExit,
   type ExitRequest,
 } from '../request.js';
-import { action, element, facts, files, list, save, show, tell } from './dom.js';
+import {
+  action,
+  closeWayBack,
+  element,
+  facts,
+  files,
+  list,
+  person,
+  save,
+  show,
+  tell,
+} from './dom.js';
 import { describeMoney } from './money.js';
 import { connectWallet } from './wallet.js';
 
@@ -27,22 +38,36 @@ const ALWAYS = [
   'Everyone who paid this account will be able to see when their payment was spent, also in the past.',
 ];
 
-const names = (request: ExitRequest) => {
+export type Place = {
+  network: ExitNetwork;
+  /** Shows what was before, for example to correct the destination. */
+  back: () => HTMLElement;
+  /** From the own copy. A file from somebody else has only addresses. */
+  names: Readonly<Record<string, string>>;
+};
+
+const signersOf = (request: ExitRequest, names: Place['names']) => {
   const { signers, signedBy } = readExitDetails(request);
-  return signers.map(
-    (signer) =>
-      `${signer} ${signedBy.includes(signer) ? '✓ signed' : 'has not signed'}`,
+  return signers.map((signer) =>
+    element(
+      'div',
+      {},
+      person(signer, names),
+      signedBy.includes(signer) ? ' ✓ signed' : ' has not signed',
+    ),
   );
 };
 
 /** Sends the parts one by one. What was sent stays sent, so each one is shown at once. */
-async function send(request: ExitRequest, network: ExitNetwork): Promise<void> {
+async function send(request: ExitRequest, place: Place): Promise<void> {
   const payer = await connectWallet(request.networkPassphrase);
+  closeWayBack();
+  place.back = () => element('span');
   const total = request.calls.length;
   let sent = 0;
   const report = element('ul', {});
   document.querySelector('main')?.append(report);
-  await network.submit(request, payer, (txHash) => {
+  await place.network.submit(request, payer, (txHash) => {
     sent += 1;
     report.append(element('li', {}, `Transaction ${sent} of ${total}: ${txHash}`));
     tell(`Withdrawn: ${sent} of ${total}.`, 'busy');
@@ -54,12 +79,12 @@ async function send(request: ExitRequest, network: ExitNetwork): Promise<void> {
   );
 }
 
-async function sign(request: ExitRequest, network: ExitNetwork): Promise<void> {
+async function sign(request: ExitRequest, place: Place): Promise<void> {
   const wallet = await connectWallet(request.networkPassphrase);
   const total = request.calls.length;
   tell(`Confirm in the wallet: ${total} signatures.`, 'busy');
   const signed = await signExit(request, wallet);
-  await showReview(signed, network);
+  await showReview(signed, place);
   const { signers, signedBy } = readExitDetails(signed);
   const next =
     signedBy.length === signers.length
@@ -68,7 +93,7 @@ async function sign(request: ExitRequest, network: ExitNetwork): Promise<void> {
   tell(`Signed. ${next}`, 'done');
 }
 
-function controls(request: ExitRequest, network: ExitNetwork): HTMLElement {
+function controls(request: ExitRequest, place: Place): HTMLElement {
   const { signers, signedBy } = readExitDetails(request);
   const read = element('input', { type: 'checkbox' });
   const canSend = signedBy.length === signers.length;
@@ -93,12 +118,12 @@ function controls(request: ExitRequest, network: ExitNetwork): HTMLElement {
       canSend
         ? action(
             'Send',
-            guarded(() => send(request, network)),
+            guarded(() => send(request, place)),
             'primary',
           )
         : action(
             'Sign with the wallet',
-            guarded(() => sign(request, network)),
+            guarded(() => sign(request, place)),
             'primary',
           ),
       action('Save the file', () => {
@@ -111,7 +136,7 @@ function controls(request: ExitRequest, network: ExitNetwork): HTMLElement {
       (texts) =>
         showReview(
           joinExits([request, ...texts.map((text) => readExitRequest(text))]),
-          network,
+          place,
         ),
       true,
     ),
@@ -119,10 +144,8 @@ function controls(request: ExitRequest, network: ExitNetwork): HTMLElement {
 }
 
 /** Shows what the request does. Everything here is read from what is signed. */
-export async function showReview(
-  request: ExitRequest,
-  network: ExitNetwork,
-): Promise<void> {
+export async function showReview(request: ExitRequest, place: Place): Promise<void> {
+  const { network, back, names } = place;
   const details = readExitDetails(request);
   const assets = [...new Set(details.parts.map(({ asset }) => asset))];
   const [money, warnings, hours] = await Promise.all([
@@ -131,11 +154,12 @@ export async function showReview(
     network.hoursLeft(request),
   ]);
   show(
+    back(),
     element('h2', {}, 'Check the withdrawal'),
     facts([
       ['Amount', list(money)],
       ['Destination', element('code', { className: 'address' }, details.to)],
-      ['Signers', list(names(request))],
+      ['Signers', list(signersOf(request, names))],
       ['Transactions', String(details.parts.length)],
       [
         'Signatures are good for',
@@ -145,6 +169,6 @@ export async function showReview(
       ['Network', details.networkPassphrase],
     ]),
     list([...warnings.map((name) => WARNINGS[name]), ...ALWAYS], 'warnings'),
-    controls(request, network),
+    controls(request, place),
   );
 }

@@ -1,6 +1,7 @@
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book, Runtime, TeamEntry } from './book.js';
 import { post } from './channels.js';
+import { openChange } from './confirmations.js';
 import {
   core,
   samePoint,
@@ -176,18 +177,8 @@ export function fullChange(
   state: RequestState,
   change: ChangeMessage,
 ): SharedRequest {
-  const team = nextEntry(book, change)?.team;
-  return {
-    ...change.request,
-    ...(team ? { newTeam: { ...team, ...byOf(change) } } : {}),
-    confirmations: state.confirmations,
-  };
+  return { ...openChange(book, change), confirmations: state.confirmations };
 }
-
-const byOf = (change: ChangeMessage) => {
-  const by = change.request.newTeam?.by;
-  return by ? { by } : {};
-};
 
 async function changeContext(
   runtime: Runtime,

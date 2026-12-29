@@ -44,6 +44,8 @@ export type ExitCopy = {
   address: string;
   /** Wallets of the team in force. */
   members: string[];
+  /** Names the team gave to its members, by wallet address. Only to read. */
+  names?: Record<string, string>;
   threshold: number;
   /** Hex. The pool knows it once the account made another operation. Then the copy has to be brought up to date. */
   recordNullifier: string;
@@ -66,6 +68,12 @@ const isPart = (part: ExitPart): boolean =>
   Object.values(part.opening.note).every((value) => HEX_NUMBER.test(value)) &&
   part.opening.account.members.length > 0;
 
+const areNames = (names: unknown): boolean =>
+  names === undefined ||
+  (typeof names === 'object' &&
+    names !== null &&
+    Object.values(names).every((name) => typeof name === 'string'));
+
 const isCopy = (copy: ExitCopy): boolean =>
   copy.version === EXIT_COPY_VERSION &&
   copy.networkPassphrase.length > 0 &&
@@ -73,6 +81,7 @@ const isCopy = (copy: ExitCopy): boolean =>
   StrKey.isValidContract(copy.registryContract) &&
   StrKey.isValidEd25519PublicKey(copy.address) &&
   copy.members.every((member) => StrKey.isValidEd25519PublicKey(member)) &&
+  areNames(copy.names) &&
   copy.threshold >= 2 &&
   copy.threshold <= copy.members.length &&
   HEX_NUMBER.test(copy.recordNullifier) &&

@@ -1,4 +1,5 @@
 import { Keypair } from '@stellar/stellar-sdk';
+import { sharedAccount as core } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createRuntime,
@@ -11,6 +12,7 @@ import { fieldHex } from '../../src/shared-accounts/core.js';
 import type {
   ChangeMessage,
   PaymentMessage,
+  SharedMessage,
 } from '../../src/shared-accounts/messages.js';
 import { buildMerge, buildPayment } from '../../src/shared-accounts/requests.js';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
@@ -37,7 +39,7 @@ const load = async () => {
   const { books } = await file.load();
   return books[0]!;
 };
-const say = (message: PaymentMessage | ChangeMessage) =>
+const say = (message: SharedMessage) =>
   post(runtime, annBook, annBook.teams[0]!, message);
 const look = async () => {
   const [account] = await good.sync();
@@ -139,5 +141,29 @@ describe('a request of a changed application', { timeout: PATIENCE }, () => {
       await refused(message);
     }
     await expect(look()).resolves.toMatchObject({ requests });
+  });
+
+  it('cannot stop an answer by saying that something is being sent', async () => {
+    const until = BigInt(Date.now() + 60_000);
+    const waiting = await payment();
+    await say(waiting);
+    await say({ kind: 'sending', request: waiting.request.id, until });
+    await good.sync();
+    await good.decline(id, fieldHex(waiting.request.id));
+    const approved = await payment();
+    await say(approved);
+    const signature = core.approvePayment(
+      annBook.account,
+      approved.request,
+      ann.secret,
+    );
+    await say({ kind: 'approval', request: approved.request.id, signature });
+    await good.approve(id, fieldHex(approved.request.id));
+    const never = BigInt(Date.now() + 365 * 86_400_000);
+    await say({ kind: 'sending', request: approved.request.id, until: never });
+    const { requests } = await look();
+    const seen = requests.find((known) => known.id === fieldHex(approved.request.id));
+    expect(seen).toMatchObject({ status: 'open', canSend: true });
+    expect(seen).not.toHaveProperty('sendingBy');
   });
 });

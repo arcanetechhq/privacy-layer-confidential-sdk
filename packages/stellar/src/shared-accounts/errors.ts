@@ -9,6 +9,8 @@ export class SharedAccountError extends Error {
       | 'account_is_behind'
       | 'account_closed'
       | 'request_not_open'
+      /** Somebody sends the request right now, so it can no longer be stopped. */
+      | 'request_sending'
       | 'payee_changed'
       | 'fee_changed'
       | 'not_enough_approvals'

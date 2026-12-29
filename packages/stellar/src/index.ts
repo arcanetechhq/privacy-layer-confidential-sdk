@@ -92,8 +92,8 @@ export type {
   SharedAccountBalance,
   SharedAccountDeposit,
   SharedAccountMember,
-  SharedAccountRequest,
   SharedAccountTeam,
   SharedAccountView,
 } from './shared-accounts/views.js';
+export type { SharedAccountRequest } from './shared-accounts/request-view.js';
 export * from './transact/index.js';

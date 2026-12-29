@@ -83,7 +83,7 @@ const account = await accounts.create({
 console.log(account.address);
 ```
 
-The other members find the account at their next `sync()`. It has the status `new` until they add or hide it.
+The other members find the account at their next `sync()`. It has the status `new` until they add or hide it. `invitedBy` tells who created the account or proposed the new team.
 
 ```tsx
 const [invited] = (await accounts.sync()).filter(({ status }) => status === 'new');
@@ -128,6 +128,8 @@ Any member sends it when `canSend` is true.
 const { txHash } = await accounts.send(account.id, requestId);
 ```
 
+While a member sends a request, `sendingBy` has the address of that member. Then `cancel()` and `decline()` throw `request_sending`: the money may already be on its way. `sendingBy` disappears when the request is done, when it was refused, or after three minutes.
+
 `summary.waitsForClaim` is true when the recipient has no private address yet. The money waits until the recipient registers and claims it.
 
 ## Cancel and decline
@@ -150,8 +152,10 @@ const changeId = await accounts.changeTeam(account.id, {
 ```
 
 1. Every member of the next team calls `confirm()`. This shows that nobody loses access.
-2. The present team calls `approve()`.
+2. The present team calls `approve()`. The author has already agreed in the wallet: `sync()` in the application of the author adds this approval when everybody has confirmed. Until then `willApprove` is true for the author.
 3. Any present member calls `send()`.
+
+`newTeam` and `formerTeam` of the request show what changes, also after the change.
 
 The address and the money stay. Those who leave no longer see new operations. They still see payments that come to the address, because the address does not change. They also keep the key of the ordinary Stellar address of the account: it cannot spend the private balance, but it can take money that somebody sends there with an ordinary Stellar payment. People who were invited and never joined know this key too, and after a withdrawal without Arcane everybody does. Tell people to fund the account only with private payments. If this matters to a team, it opens a new account and moves the balance to it.
 
@@ -204,7 +208,7 @@ A merge needs the same approvals as a payment.
 
 ## Show the history
 
-Requests with the status `done` keep who prepared and who approved them. `deposits` lists the payments to the account.
+Requests with the status `done` keep who prepared and who approved them. `closedAt` tells when a request was closed, whatever its status. `deposits` lists the payments to the account.
 
 ```tsx
 const [current] = await accounts.sync();

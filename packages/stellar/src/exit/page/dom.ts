@@ -24,12 +24,54 @@ export const facts = (rows: readonly (readonly [string, Child])[]): HTMLElement 
     ]),
   );
 
+/** A member: the name from the copy, if the team gave one, and always the whole address. */
+export const person = (
+  address: string,
+  names: Readonly<Record<string, string>> = {},
+): HTMLElement => {
+  const name = Object.hasOwn(names, address) ? names[address] : undefined;
+  return element(
+    'span',
+    { className: 'person' },
+    ...(name ? [element('strong', {}, name)] : []),
+    element('code', {}, address),
+  );
+};
+
 export const list = (items: readonly Child[], className = ''): HTMLElement =>
   element('ul', { className }, ...items.map((item) => element('li', {}, item)));
 
 export function show(...content: Child[]): void {
   document.querySelector('main')?.replaceChildren(...content);
+  scrollTo(0, 0);
 }
+
+/** Remembers what is on the page, with everything typed into it, and returns a button that shows it again. */
+export function wayBack(): () => HTMLButtonElement {
+  const main = document.querySelector('main');
+  const content = [...(main?.childNodes ?? [])];
+  const secrets =
+    main?.querySelectorAll<HTMLInputElement>('input[type=password]') ?? [];
+  return () => {
+    // The next page is ready, so the password is not needed any more.
+    for (const input of secrets) {
+      input.value = '';
+    }
+    return action(
+      '← Back',
+      () => {
+        show(...(content as HTMLElement[]));
+        tell('');
+      },
+      'back',
+    );
+  };
+}
+
+/** After something was sent, what was on the page before is no longer true. */
+export const closeWayBack = (): void => {
+  document.querySelector('button.back')?.remove();
+};
 
 export function tell(text: string, kind: 'error' | 'done' | 'busy' | '' = ''): void {
   const status = document.querySelector<HTMLElement>('#status');

@@ -51,7 +51,10 @@ export type SharedAccountSubmission = SharedOperationProof & {
 };
 
 export interface SharedAccountRelay {
-  /** Resolves when the network has accepted the operation, throws when it was refused. */
+  /**
+   * Resolves when the network has accepted the operation. An error with a `reason` says that it was refused,
+   * except `settlement_timed_out`: then, and after an error without a reason, it may still be accepted.
+   */
   submit(submission: SharedAccountSubmission): Promise<{ txHash?: string }>;
   /** Submits a signed registration of a shared account address and waits for the network. */
   registerAddress(signedAuthorizationXdr: string): Promise<void>;
