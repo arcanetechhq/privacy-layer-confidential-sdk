@@ -70,7 +70,7 @@ export type KeptNote = {
 
 export type SharedAccountFee = { amount: bigint; collector: string };
 
-/** Keeps text between visits. The SDK encrypts everything before it gets here. */
+/** Keeps text between visits. The SDK encrypts everything before it gets here, except public events of the pool. */
 export interface SharedAccountStorage {
   read(key: string): Promise<string | undefined>;
   write(key: string, value: string): Promise<void>;

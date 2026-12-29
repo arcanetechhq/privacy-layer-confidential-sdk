@@ -11,6 +11,7 @@ import type {
   SharedAccountStorage,
 } from '../ports.js';
 import { createSharedAccounts, type SharedAccountsService } from '../service.js';
+import { createHistoryFile } from './history-file.js';
 import { createStellarSharedAccountPool } from './pool-reader.js';
 import { createStellarSharedAccountProver } from './prover.js';
 import { createRegistrationSigner } from './registration-signer.js';
@@ -56,6 +57,7 @@ export async function createStellarSharedAccounts(
     pool: createStellarSharedAccountPool({
       environment,
       walletPublicKey: config.member.address,
+      history: createHistoryFile(config.storage, network.poolContract),
     }),
     registryContract: network.registryContract,
     networkPassphrase: network.networkPassphrase,

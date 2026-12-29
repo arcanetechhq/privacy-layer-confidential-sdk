@@ -1,12 +1,14 @@
 import { Buffer } from 'buffer';
 import { nativeToScVal, scValToNative, type rpc } from '@stellar/stellar-sdk';
 import { extractPoolTransactEvidenceFromEnvelope } from '../../rpc/extract-transact-evidence.js';
+import { createPatientReads, type PatientReads } from '../../rpc/patient-reads.js';
 import type { StellarRpcServer } from '../../rpc/server.js';
 import { SHARED_ACCOUNT_ZK_CONFIG_NONCE } from '../../transact/environment/zk-config-nonce.js';
 import { outputNoteFromEvent } from '../../transact/escrow/parse-output-note-events.js';
 import { core, hexToField, type PublishedNote } from '../core.js';
 import type { PublishedExit } from '../ports.js';
 import type { Receipt } from '../receipts.js';
+import type { HistoryFile } from './history-file.js';
 
 const PAGE_SIZE = 1000;
 const FIELD_HEX_LENGTH = 64;
@@ -87,10 +89,12 @@ async function readOperation(
     : undefined;
 }
 
+const ledgerOf = (cursor: string): bigint =>
+  BigInt(cursor.split('-')[0] ?? '0') >> LEDGER_SHIFT;
+
 /** A node looks through a limited number of ledgers at once, so an empty page is not the end. */
 function reachesEnd(page: rpc.Api.GetEventsResponse): boolean {
-  const [position = '0'] = page.cursor.split('-');
-  return BigInt(position) >> LEDGER_SHIFT >= BigInt(page.latestLedger);
+  return ledgerOf(page.cursor) >= BigInt(page.latestLedger);
 }
 
 const topic = (name: string): string =>
@@ -98,37 +102,77 @@ const topic = (name: string): string =>
 
 async function readOperations(
   server: StellarRpcServer,
+  patiently: PatientReads,
   events: readonly rpc.Api.EventResponse[],
 ): Promise<PoolHistory['operations']> {
-  const operations: PoolHistory['operations'] = [];
   const receipts = new Map(events.map((event) => [event.txHash, receiptOf(event)]));
-  for (const [txHash, receipt] of receipts) {
-    const signals = await readOperation(server, txHash);
-    if (signals?.length === core.SHARED_SIGNAL.count) {
-      operations.push({ signals, receipt });
-    }
-  }
-  return operations;
+  const operations = await Promise.all(
+    [...receipts].map(async ([txHash, receipt]) => {
+      const signals = await patiently(() => readOperation(server, txHash));
+      return signals?.length === core.SHARED_SIGNAL.count ? [{ signals, receipt }] : [];
+    }),
+  );
+  return operations.flat();
 }
 
-/** Reads what the pool published, from the oldest ledger the node keeps, and continues from there the next time. */
+const emptyHistory = (): PoolHistory => ({ operations: [], notes: [], exits: [] });
+
+/** What earlier visits read, as far as the node can continue from there. */
+async function readKept(
+  server: StellarRpcServer,
+  file: HistoryFile | undefined,
+): Promise<{ history: PoolHistory; cursor?: string }> {
+  const kept = await file?.load();
+  if (!kept) {
+    return { history: emptyHistory() };
+  }
+  const { oldestLedger, latestLedger } = await server.getHealth();
+  const ledger = ledgerOf(kept.cursor);
+  if (ledger > BigInt(latestLedger)) {
+    // The node is behind, or the network has started again.
+    return { history: emptyHistory() };
+  }
+  return ledger > BigInt(oldestLedger) ? kept : { history: kept.history };
+}
+
+async function readPage(
+  server: StellarRpcServer,
+  patiently: PatientReads,
+  { events }: rpc.Api.GetEventsResponse,
+): Promise<PoolHistory> {
+  const published = events.filter((event) => !isExit(event));
+  return {
+    operations: await readOperations(server, patiently, published),
+    notes: published.flatMap((event) => readNote(event)),
+    exits: events.filter((event) => isExit(event)).map((event) => readExit(event)),
+  };
+}
+
+const filtersFor = (poolContract: string): rpc.Api.EventFilter[] => [
+  {
+    type: 'contract',
+    contractIds: [poolContract],
+    topics: [
+      [topic('audit'), topic('output_note'), '*'],
+      [topic(EXIT_TOPIC), '*', '*', '*'],
+    ],
+  },
+];
+
+/**
+ * Reads what the pool published, from the oldest ledger the node keeps, and continues from there the next
+ * time. With a file also after a new start.
+ */
 export function createPoolEventReader(
   server: StellarRpcServer,
   poolContract: string,
+  file?: HistoryFile,
 ): PoolEventReader {
-  const history: PoolHistory = { operations: [], notes: [], exits: [] };
-  let cursor: string | undefined;
-  const filters: rpc.Api.EventFilter[] = [
-    {
-      type: 'contract',
-      contractIds: [poolContract],
-      topics: [
-        [topic('audit'), topic('output_note'), '*'],
-        [topic(EXIT_TOPIC), '*', '*', '*'],
-      ],
-    },
-  ];
-  const nextPage = async (): Promise<rpc.Api.GetEventsResponse> => {
+  const patiently = createPatientReads();
+  const filters = filtersFor(poolContract);
+  let known: Awaited<ReturnType<typeof readKept>> | undefined;
+  let isSaved = false;
+  const nextPage = async (cursor?: string): Promise<rpc.Api.GetEventsResponse> => {
     if (cursor !== undefined) {
       return server.getEvents({ filters, cursor, limit: PAGE_SIZE });
     }
@@ -138,22 +182,24 @@ export function createPoolEventReader(
   };
   return {
     read: async () => {
+      known ??= await readKept(server, file);
+      const { history } = known;
       for (;;) {
-        const page = await nextPage();
+        const page = await nextPage(known.cursor);
         // Kept only when the whole page was read, so a failure half-way loses nothing.
-        const published = page.events.filter((event) => !isExit(event));
-        const operations = await readOperations(server, published);
-        const notes = published.flatMap((event) => readNote(event));
+        const { operations, notes, exits } = await readPage(server, patiently, page);
         history.operations.push(...operations);
         history.notes.push(...notes);
-        history.exits.push(
-          ...page.events
-            .filter((event) => isExit(event))
-            .map((event) => readExit(event)),
-        );
-        const isEnd = page.cursor === cursor || reachesEnd(page);
-        cursor = page.cursor;
+        history.exits.push(...exits);
+        const isEnd = page.cursor === known.cursor || reachesEnd(page);
+        const { cursor } = page;
+        known.cursor = cursor;
+        isSaved &&= page.events.length === 0;
         if (isEnd) {
+          if (!isSaved) {
+            await file?.save({ history, cursor });
+            isSaved = true;
+          }
           return history;
         }
       }

@@ -14,6 +14,7 @@ import { merkleSnapshotToStateFile } from '../../transact/merkle/state-file.js';
 import { getPrivacyPoolService } from '../../transact/pool/singleton.js';
 import { fieldHex, hexToField, type RegistryEntry } from '../core.js';
 import type { PoolSnapshot, SharedAccountPool } from '../ports.js';
+import type { HistoryFile } from './history-file.js';
 import { placeHistory } from './place-history.js';
 import { createPoolEventReader } from './pool-events.js';
 
@@ -61,17 +62,20 @@ export function createStellarSharedAccountPool(input: {
   environment: ResolvedStellarTransactEnvironment;
   /** Any existing account, reads are simulated on its behalf. */
   walletPublicKey: string;
+  /** Keeps the public events between visits. */
+  history: HistoryFile;
 }): SharedAccountPool {
-  const { environment, walletPublicKey } = input;
+  const { environment, walletPublicKey, history } = input;
   const { contractContext, network } = environment;
-  const events = createPoolEventReader(contractContext.rpcServer, network.poolContract);
+  const { rpcServer } = contractContext;
+  const events = createPoolEventReader(rpcServer, network.poolContract, history);
   const patiently = createPatientReads(PAUSES_MS, isNodeBehind);
   let known: { state: string; tree: Tree } | undefined;
   return {
     address: network.poolContract,
     read: async () => {
       // Events first: everything they mention is then already in the tree.
-      const history = await patiently(() => events.read());
+      const published = await patiently(() => events.read());
       const state = await patiently(() =>
         fetchAndMergeMerkleState({
           poolContractId: network.poolContract,
@@ -87,8 +91,8 @@ export function createStellarSharedAccountPool(input: {
       }
       const { tree } = known;
       const { places, leaves } = tree;
-      const placed = placeHistory(history, { places, leafAt: (at) => leaves[at] });
-      return { ...tree, ...placed, exits: [...history.exits] };
+      const placed = placeHistory(published, { places, leafAt: (at) => leaves[at] });
+      return { ...tree, ...placed, exits: [...published.exits] };
     },
     isSpent: (nullifier) =>
       patiently(() =>

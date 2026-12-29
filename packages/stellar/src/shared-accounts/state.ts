@@ -11,7 +11,7 @@ import {
   type PublishedOperation,
   type TeamRecord,
 } from './core.js';
-import type { ChangeMessage, PaymentMessage } from './messages.js';
+import type { ChangeMessage, PaymentMessage, SharedMessage } from './messages.js';
 import { collectRequests } from './collect-requests.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
 import { formerTeams, pastTeams, teamsSinceReturn } from './former-teams.js';
@@ -66,11 +66,14 @@ export type AccountState = {
 
 const timeOf = (at: bigint | undefined) => (at === undefined ? undefined : Number(at));
 
-function cancel(state: RequestState, at: bigint | undefined): void {
-  if (state.status === 'cancelled') {
+function cancel(
+  state: RequestState,
+  { at, isRefused }: Extract<SharedMessage, { kind: 'cancel' }>,
+): void {
+  if (state.status === 'cancelled' || state.status === 'declined') {
     return;
   }
-  state.status = 'cancelled';
+  state.status = isRefused === true ? 'declined' : 'cancelled';
   const time = timeOf(at);
   if (time !== undefined) {
     state.cancelledAt = time;
@@ -97,7 +100,7 @@ function addAnswer(state: RequestState, { message, from }: Item): void {
   switch (message.kind) {
     case 'cancel': {
       if (samePoint(from, state.author)) {
-        cancel(state, message.at);
+        cancel(state, message);
       }
       break;
     }

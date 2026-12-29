@@ -1,6 +1,7 @@
 import { Address, Keypair, nativeToScVal, type rpc } from '@stellar/stellar-sdk';
 import { describe, expect, it } from 'vitest';
 import type { StellarRpcServer } from '../../src/rpc/server.js';
+import { createHistoryFile } from '../../src/shared-accounts/stellar/history-file.js';
 import { createPoolEventReader } from '../../src/shared-accounts/stellar/pool-events.js';
 import { POOL } from './network.js';
 
@@ -12,7 +13,7 @@ const events = (from: number, to: number) =>
     .filter((ledger) => ledger % 7 === 0)
     .map((ledger) => ({
       txHash: `tx-${ledger}`,
-      ledgerClosedAt: '2027-01-01T00:00:00Z',
+      ledgerClosedAt: '2127-01-01T00:00:00Z',
       topic: [
         nativeToScVal('audit', { type: 'symbol' }),
         nativeToScVal('output_note', { type: 'symbol' }),
@@ -70,9 +71,49 @@ describe('pool events', () => {
     expect(new Set(second.notes.map(({ note }) => note.leaf)).size).toBe(7);
     expect(second.notes[0]!.note.ciphertext).toHaveLength(2);
     expect(second.notes[0]!.receipt).toEqual({
-      time: Date.UTC(2027, 0, 1),
+      time: Date.UTC(2127, 0, 1),
       txHash: 'tx-7',
     });
+  });
+
+  it('continues after a new start from what was kept', async () => {
+    const clock = { latest: 45 };
+    const kept = new Map<string, string>();
+    const storage = {
+      read: async (key: string) => kept.get(key),
+      write: async (key: string, value: string) => {
+        kept.set(key, value);
+      },
+    };
+    const start = (oldest = 1) => {
+      const node = nodeAt(clock);
+      node.server.getHealth = async () =>
+        ({ oldestLedger: oldest, latestLedger: clock.latest }) as never;
+      const file = createHistoryFile(storage, POOL);
+      return { ...node, read: createPoolEventReader(node.server, POOL, file).read };
+    };
+    const first = await start().read();
+    clock.latest = 50;
+    const second = start();
+    const later = await second.read();
+    expect(second.asked).toHaveLength(1);
+    expect(later.notes).toHaveLength(7);
+    expect(later.notes.slice(0, 6)).toEqual(first.notes);
+    // The node has forgotten the place: everything it still has is after it.
+    clock.latest = 90;
+    const third = start(60);
+    const after = await third.read();
+    expect(third.asked[0]).toBe(61);
+    expect(after.notes.map(({ receipt }) => receipt.txHash).slice(6)).toEqual(
+      [49, 63, 70, 77, 84].map((ledger) => `tx-${ledger}`),
+    );
+    // A network that has started again, and a damaged file.
+    clock.latest = 20;
+    const again = await start().read();
+    expect(again.notes).toHaveLength(2);
+    kept.set([...kept.keys()][0]!, 'not a history');
+    const repaired = await start().read();
+    expect(repaired.notes).toHaveLength(2);
   });
 
   it('reads withdrawals without the services, and asks for no transaction of theirs', async () => {
@@ -84,7 +125,7 @@ describe('pool events', () => {
       events: [
         {
           txHash: 'exit',
-          ledgerClosedAt: '2027-01-01T00:00:00Z',
+          ledgerClosedAt: '2127-01-01T00:00:00Z',
           topic: [
             nativeToScVal('shared_withdrawn', { type: 'symbol' }),
             new Address(account).toScVal(),

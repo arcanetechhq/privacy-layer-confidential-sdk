@@ -74,7 +74,9 @@ export type SharedMessage =
       confirmation: sharedAccount.Confirmation;
     }
   /** `at`: when the author of the message said it, for people to read. */
-  | { kind: 'decline' | 'cancel'; request: bigint; at?: bigint }
+  | { kind: 'decline'; request: bigint; at?: bigint }
+  /** `isRefused`: the author passes on that the members of an earlier team have refused it. */
+  | { kind: 'cancel'; request: bigint; at?: bigint; isRefused?: boolean }
   /** The author of the message sends the request now, at most until this moment. Zero: it did not work. */
   | { kind: 'sending'; request: bigint; until: bigint }
   | { kind: 'rename'; name: string }

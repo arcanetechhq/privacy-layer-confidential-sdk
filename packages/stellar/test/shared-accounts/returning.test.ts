@@ -96,7 +96,7 @@ describe('a member who comes back', { timeout: PATIENCE }, () => {
       expect(known.closedAt).toBeDefined();
       await expect(app.send(id, poor)).rejects.toMatchObject(refused);
     }
-    expect(await request(eve!, poor)).toMatchObject({ status: 'outdated' });
+    expect(await request(eve!, poor)).toMatchObject({ status: 'declined' });
     await expect(eve!.send(id, poor)).rejects.toMatchObject(refused);
   });
 
@@ -111,7 +111,7 @@ describe('a member who comes back', { timeout: PATIENCE }, () => {
       await replace([0, 1, 2, 3], [eve!, dan!]);
       await ann!.sync();
       expect(await request(eve!, stopped)).toMatchObject({
-        status: kind === 'cancel' ? 'cancelled' : 'outdated',
+        status: kind === 'cancel' ? 'cancelled' : 'declined',
         canApprove: false,
       });
       await expect(eve!.approve(id, stopped)).rejects.toMatchObject(refused);
@@ -255,7 +255,7 @@ describe('a request belongs to its author', { timeout: PATIENCE }, () => {
     isDeaf = false;
     await later.sync();
     for (const app of [later, eve!, dan!]) {
-      expect(await request(app, poor)).toMatchObject({ status: 'cancelled' });
+      expect(await request(app, poor)).toMatchObject({ status: 'declined' });
     }
     expect(await request(bob!, poor)).toMatchObject({ canApprove: false });
   });

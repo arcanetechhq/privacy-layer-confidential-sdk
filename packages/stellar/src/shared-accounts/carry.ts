@@ -11,8 +11,7 @@ import { canBeApproved } from './voting.js';
 
 /**
  * What the author owes the team in force about an own payment: new members and those who were out do
- * not know what was said before. An open request and a cancellation are told to them, and a refused
- * request that somebody brought there is cancelled there.
+ * not know what was said before. They are told whether it is open, cancelled or refused.
  */
 function wordOwed(
   { me }: Runtime,
@@ -35,16 +34,19 @@ function wordOwed(
   if (status === 'open') {
     return hasSaid('request') ? undefined : message;
   }
-  const cancel: SharedMessage = { kind: 'cancel', request: id };
   if (status === 'cancelled') {
-    return hasSaid('cancel') ? undefined : cancel;
+    return hasSaid('cancel') ? undefined : { kind: 'cancel', request: id };
   }
   const declinedBy = said.flatMap(({ message: known, from }) =>
     known.kind === 'decline' && known.request === id ? [from] : [],
   );
-  const looksOpen =
-    request.teams.has(team.team.hash) && canBeApproved({ team, approvals, declinedBy });
-  return status === 'declined' && looksOpen ? cancel : undefined;
+  const isRefusalUnknown =
+    status === 'declined' &&
+    !hasSaid('cancel') &&
+    canBeApproved({ team, approvals, declinedBy });
+  return isRefusalUnknown
+    ? { kind: 'cancel', request: id, isRefused: true }
+    : undefined;
 }
 
 const isPayment = (
