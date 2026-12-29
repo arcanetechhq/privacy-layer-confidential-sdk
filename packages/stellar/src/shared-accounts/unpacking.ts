@@ -63,7 +63,7 @@ async function takeInvitations(
       return introductionIn(messages, seed);
     });
     if (book) {
-      mergeBook(books, book, runtime.me);
+      mergeBook(books, book);
       const known = books.find(({ account }) => account.id === book.account.id);
       found.push(...(known ? [known] : []));
     }

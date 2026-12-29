@@ -53,7 +53,8 @@ export function canBeApproved({ team, approvals, declinedBy }: Votes): boolean {
 
 /**
  * What was refused once stays refused, also when a later team could approve it again. Every former team
- * is asked with the answers that were given until it was replaced.
+ * is asked with the answers that were given until it was replaced. Only where the author has asked: others
+ * could bring a new request to an old team to refuse it there.
  */
 export function wasDeclined(
   book: Book,
@@ -63,7 +64,7 @@ export function wasDeclined(
   const { id } = request.message.request;
   return past.some((team, place) => {
     const given = past.slice(0, place + 1).map(({ hash }) => hash);
-    if (!given.some((hash) => request.teams.has(hash))) {
+    if (!given.some((hash) => request.vouched.has(hash))) {
       return false;
     }
     const answers = given.flatMap((hash) => itemsOf(book, hash));

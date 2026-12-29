@@ -50,7 +50,7 @@ function strangers(runtime: Runtime, book: Book, team: OpenTeam): Pair[] {
 const signedOf = (items: Item[]): Signed[] =>
   items.flatMap(({ signed }) => signed ?? []);
 
-/** The request as it came first, and the last answer of each kind from each member. Nobody can fill a file. */
+/** The request as its author said it, and the last answer of each kind from each member. Nobody can fill a file. */
 function whatCounts(items: Item[]): Item[] {
   const requests = new Map<string, Item>();
   const answers = new Map<string, Item>();
@@ -61,7 +61,8 @@ function whatCounts(items: Item[]): Item[] {
       introductions.push(item);
     } else if (message.kind === 'request' || message.kind === 'change') {
       const id = String(message.request.id);
-      requests.set(id, requests.get(id) ?? item);
+      const isOfAuthor = message.author && samePoint(from, message.author);
+      requests.set(id, isOfAuthor ? item : (requests.get(id) ?? item));
     } else {
       answers.set([message.kind, ...from, subjectOf(message)].join(','), item);
     }

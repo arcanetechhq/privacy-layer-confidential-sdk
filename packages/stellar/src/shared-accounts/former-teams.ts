@@ -1,6 +1,7 @@
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book, Runtime } from './book.js';
-import { core, type FormerTeam, type PublicTeam } from './core.js';
+import { core, type FormerTeam, type PublicTeam, type TeamRecord } from './core.js';
+import { recordNullifier } from './scan.js';
 
 export function formerTeams(
   book: Book,
@@ -37,23 +38,37 @@ export function pastTeams(
   return [...teams.values()];
 }
 
+/** An operation writes the record of the team after two other notes. */
+const RECORD_PLACE = 2;
+
 /**
- * The teams since this person came back. What was said while they were out is not known to them, so
- * an older request counts only after a member who stayed has brought it to one of these teams.
- * `undefined` when they were never out.
+ * The teams since this person joined or came back. What was said while they were out is not known to
+ * them, so an older request counts only after its author has said it again. `undefined` when they were
+ * never out. Read from the pool alone: every record is followed back to the one it replaced.
  */
 export function teamsSinceReturn(
-  { me }: Runtime,
-  { joined }: Book,
-  { record, records }: sharedAccount.ScanResult,
+  { me }: Pick<Runtime, 'me'>,
+  { account, operations }: Book,
+  { record: present, records }: sharedAccount.ScanResult,
 ): ReadonlySet<bigint> | undefined {
-  if (!record || !joined || core.inTeam(joined.now.pubs, me)) {
+  if (!present) {
     return undefined;
   }
-  const back = joined.index ?? -1;
-  return new Set(
-    records.filter(({ index }) => index > back).map(({ policy }) => policy.hash),
+  const own = new Map(
+    records.map((record) => [core.recordOf(account, record), record]),
   );
+  const since = new Set<bigint>();
+  let record: TeamRecord | undefined = present;
+  let replaced: bigint | undefined;
+  while (record) {
+    since.add(record.policy.hash);
+    const at: number = record.index - RECORD_PLACE;
+    const operation = operations.find((known) => known.at === at);
+    replaced = operation && recordNullifier(operation);
+    record = replaced === undefined ? undefined : own.get(replaced);
+  }
+  const isFirst = replaced === core.recordOf(account);
+  return isFirst && core.inTeam(account.genesis.pubs, me) ? undefined : since;
 }
 
 /** What an inviting member told about former teams is used only when it can be read. */

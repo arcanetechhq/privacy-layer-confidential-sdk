@@ -140,21 +140,26 @@ describe('a member who comes back', { timeout: PATIENCE }, () => {
   });
 });
 
+/** What the device of this person knows, for a changed application. */
+const bookOf = async (place: number) => {
+  const runtime = await createRuntime(people[place]!.config());
+  const file = await openStoreFile(runtime);
+  const { books } = await file.load();
+  const [book] = books;
+  return { runtime, book: book!, state: readState(runtime, book!) };
+};
 /** What a changed application of one member does: repeats a request in the present team, and cancels it. */
 const repeat = async (
   place: number,
   requestId: string,
   { cancel }: { cancel: boolean },
 ) => {
-  const runtime = await createRuntime(people[place]!.config());
-  const file = await openStoreFile(runtime);
-  const { books } = await file.load();
-  const [book] = books;
-  const { now, requests } = readState(runtime, book!);
+  const { runtime, book, state } = await bookOf(place);
+  const { now, requests } = state;
   const { message } = requests.get(BigInt(`0x${requestId}`))!;
-  await post(runtime, book!, now!, message);
+  await post(runtime, book, now!, message);
   if (cancel) {
-    await post(runtime, book!, now!, { kind: 'cancel', request: message.request.id });
+    await post(runtime, book, now!, { kind: 'cancel', request: message.request.id });
   }
 };
 
@@ -248,6 +253,42 @@ describe('a request belongs to its author', { timeout: PATIENCE }, () => {
       expect(await request(app, poor)).toMatchObject({ status: 'cancelled' });
     }
     expect(await request(bob!, poor)).toMatchObject({ canApprove: false });
+  });
+
+  it('and cannot be refused in a team it was never brought to', async () => {
+    const [ann, bob, eve, dan] = apps;
+    await replace([0, 1]);
+    const old = await bookOf(1);
+    await replace([0, 1, 2, 3], [eve!, dan!]);
+    const fresh = await pay(ann!);
+    await bob!.sync();
+    const { runtime, book, state } = await bookOf(1);
+    const { message } = state.requests.get(BigInt(`0x${fresh}`))!;
+    await post(runtime, book, old.state.now!, message);
+    const { id: named } = message.request;
+    await post(runtime, book, old.state.now!, { kind: 'decline', request: named });
+    await ann!.sync();
+    for (const app of apps) {
+      expect(await request(app, fresh)).toMatchObject({ status: 'open' });
+    }
+  });
+
+  it('who has left, so nobody can bring it to newcomers', async () => {
+    const [ann, bob, eve, dan] = apps;
+    const open = await pay(eve!);
+    const cancelled = await pay(eve!);
+    await eve!.cancel(id, cancelled);
+    await replace([0, 1, 3], [dan!]);
+    await bob!.sync();
+    await repeat(1, cancelled, { cancel: false });
+    expect(await request(ann!, open)).toMatchObject({ status: 'open' });
+    await ann!.approve(id, open);
+    for (const requestId of [open, cancelled]) {
+      expect(await request(dan!, requestId)).toMatchObject({ status: 'outdated' });
+    }
+    await bob!.approve(id, open);
+    await bob!.send(id, open);
+    expect(await request(dan!, open)).toMatchObject({ status: 'done' });
   });
 });
 

@@ -146,12 +146,15 @@ type Since = ReadonlySet<bigint> | undefined;
 
 /**
  * An author who is in the team in force speaks for the request themselves: they would also say that it
- * is cancelled. When they have left, the word of any member is enough.
+ * is cancelled. When they have left, the word of any member is enough for those who know all that was
+ * said, but not for a newcomer.
  */
 function isKnownAsOpen({ author, vouched, teams, team }: RequestState, since: Since) {
+  if (since) {
+    return [...vouched].some((hash) => since.has(hash));
+  }
   const isAuthorHere = team !== undefined && core.inTeam(team.team.pubs, author);
-  const said = isAuthorHere ? vouched : teams;
-  return since ? [...said].some((hash) => since.has(hash)) : said.size > 0;
+  return (isAuthorHere ? vouched : teams).size > 0;
 }
 
 function statusOf(

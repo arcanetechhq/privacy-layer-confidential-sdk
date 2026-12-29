@@ -179,7 +179,7 @@ export class Workspace {
       async ({ seq, body }) => {
         const found = await openInvitation(this.runtime, body, snapshot);
         if (found) {
-          mergeBook(this.store.books, found, this.runtime.me);
+          mergeBook(this.store.books, found);
         }
         this.store.invitations = seq;
       },

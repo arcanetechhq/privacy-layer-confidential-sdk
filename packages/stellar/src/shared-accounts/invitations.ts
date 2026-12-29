@@ -3,7 +3,7 @@ import { newBook, type Book, type Runtime } from './book.js';
 import { post } from './channels.js';
 import { readableHistory } from './former-teams.js';
 import { addTeam } from './intake.js';
-import { core, type OpenTeam, type Pair } from './core.js';
+import { core, type OpenTeam } from './core.js';
 import { accountAddress, lookupAll } from './members.js';
 import {
   isIntroduction,
@@ -16,8 +16,6 @@ import {
 import { peopleOf, readPeople } from './names.js';
 import { channelSeed, openChannel, openSealed } from './secrets.js';
 import type { PoolSnapshot } from './ports.js';
-
-type Joined = NonNullable<Book['joined']>;
 
 async function hasSeed(team: OpenTeam, seed: Buffer): Promise<boolean> {
   const own = await channelSeed(team.epochSecret);
@@ -143,22 +141,8 @@ export async function openInvitation(
     : undefined;
 }
 
-/**
- * An old invitation can be shown again, and it knows less. One that says that this person never left
- * does not replace what is known about their return.
- */
-function isLater(found: Joined, known: Joined | undefined, me: Pair): boolean {
-  if (!known) {
-    return true;
-  }
-  const wasOut = ({ now }: Joined) => !core.inTeam(now.pubs, me);
-  return wasOut(found) === wasOut(known)
-    ? (found.index ?? -1) >= (known.index ?? -1)
-    : wasOut(found);
-}
-
 /** An invitation to an account this person already has, for example after coming back to the team. */
-export function mergeBook(books: Book[], found: Book, me: Pair): void {
+export function mergeBook(books: Book[], found: Book): void {
   const known = books.find(({ account }) => account.id === found.account.id);
   if (!known) {
     books.push(found);
@@ -167,7 +151,8 @@ export function mergeBook(books: Book[], found: Book, me: Pair): void {
   for (const { team, members } of found.teams) {
     addTeam(known, { team, members });
   }
-  if (found.joined && isLater(found.joined, known.joined, me)) {
+  // An old invitation can be shown again, and it knows less.
+  if (found.joined && (found.joined.index ?? -1) >= (known.joined?.index ?? -1)) {
     known.joined = found.joined;
   }
 }
