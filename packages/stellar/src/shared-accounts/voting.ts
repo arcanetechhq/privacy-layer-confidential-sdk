@@ -1,7 +1,7 @@
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
-import type { Book, TeamEntry } from './book.js';
+import type { Book } from './book.js';
 import { itemsOf } from './intake.js';
-import { core } from './core.js';
+import { core, type PublicTeam } from './core.js';
 import type { RequestState } from './state.js';
 
 const checkedApprovals = new WeakMap<object, Map<bigint, boolean>>();
@@ -18,7 +18,7 @@ function isGoodApproval(approval: sharedAccount.Signature, message: bigint): boo
 export function goodApprovals(
   book: Book,
   state: RequestState,
-  now: TeamEntry,
+  now: { team: PublicTeam },
 ): sharedAccount.Signature[] {
   let message: bigint;
   try {
@@ -35,8 +35,12 @@ export function goodApprovals(
   return [...good.values()];
 }
 
+type Votes = Pick<RequestState, 'approvals' | 'declinedBy'> & {
+  team: { team: PublicTeam } | undefined;
+};
+
 /** Somebody who declined and approved later counts as approving. */
-export function canBeApproved({ team, approvals, declinedBy }: RequestState): boolean {
+export function canBeApproved({ team, approvals, declinedBy }: Votes): boolean {
   if (!team) {
     return true;
   }
@@ -47,17 +51,33 @@ export function canBeApproved({ team, approvals, declinedBy }: RequestState): bo
   return BigInt(left.length) >= team.team.threshold;
 }
 
-/** A new team does not reopen what an earlier one declined while it was in force. */
-export function wasDeclined(book: Book, request: RequestState): boolean {
+/**
+ * What was refused once stays refused, also when a later team could approve it again. Every former team
+ * is asked with the answers that were given until it was replaced.
+ */
+export function wasDeclined(
+  book: Book,
+  request: RequestState,
+  past: readonly PublicTeam[],
+): boolean {
   const { id } = request.message.request;
-  return book.teams.some((team) => {
-    if (team === request.team || !request.teams.has(team.team.hash)) {
+  return past.some((team, place) => {
+    const given = past.slice(0, place + 1).map(({ hash }) => hash);
+    if (!given.some((hash) => request.teams.has(hash))) {
       return false;
     }
-    const declinedBy = itemsOf(book, team.team.hash).flatMap(({ message, from }) =>
+    const answers = given.flatMap((hash) => itemsOf(book, hash));
+    const declinedBy = answers.flatMap(({ message, from }) =>
       message.kind === 'decline' && message.request === id ? [from] : [],
     );
-    const approvals = goodApprovals(book, request, team);
-    return !canBeApproved({ ...request, team, approvals, declinedBy });
+    const signatures = answers.flatMap(({ message }) =>
+      message.kind === 'approval' && message.request === id ? [message.signature] : [],
+    );
+    const approvals = goodApprovals(
+      book,
+      { ...request, approvals: signatures },
+      { team },
+    );
+    return !canBeApproved({ team: { team }, approvals, declinedBy });
   });
 }

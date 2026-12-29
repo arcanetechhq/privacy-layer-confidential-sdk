@@ -7,7 +7,8 @@ export type People = (readonly [address: string, name: string])[];
 const MOST_CHARACTERS = 60;
 /** A name must not look like the address of somebody else, whole or shortened. */
 const LONG_KEY = /[a-z2-7]{24}/iu;
-const SHORT_KEY = /\b[gmc][a-z2-7]{3,}\s*(?:⋯|(?:\.\s*){2,})/iu;
+const SHORT_KEY =
+  /(?<![a-z2-7])[gmc][a-z2-7]{2,}\s*(?:⋯|([^\p{L}\p{N}\s])(?:\s*\1)+)\s*[a-z2-7]{2,}/iu;
 const INVISIBLE = /\p{C}/u;
 
 const plainForm = (name: string) => name.normalize('NFKC').trim();

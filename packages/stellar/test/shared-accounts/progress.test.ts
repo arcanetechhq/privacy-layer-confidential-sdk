@@ -187,6 +187,44 @@ describe(
       }
     });
 
+    it('is not called cancelled during a later attempt either', async () => {
+      const requestId = await pay(apps[0]!);
+      const [ann, bob] = apps;
+      let attempt = 0;
+      const seen: unknown[] = [];
+      const eve = await withRelay(2, async (submission) => {
+        attempt += 1;
+        if (attempt <= 4) {
+          return fail('kyt_rejected')();
+        }
+        await ann!.cancel(id, requestId);
+        seen.push(await request(ann!, requestId));
+        return network.submit(submission);
+      });
+      await eve.approve(id, requestId);
+      for (let time = 0; time < 4; time += 1) {
+        await expect(eve.send(id, requestId)).rejects.toThrow();
+        // Every refusal is told, not only the first one.
+        expect(await request(bob!, requestId)).not.toHaveProperty('sendingBy');
+      }
+      await eve.send(id, requestId);
+      expect(seen).toMatchObject([{ status: 'open', isStopLate: true }]);
+      expect(await request(ann!, requestId)).toMatchObject({ status: 'done' });
+    });
+
+    it('is not sent by two members at once', async () => {
+      const requestId = await pay(apps[0]!);
+      const eve = await withRelay(2, async (submission) => {
+        await expect(apps[1]!.send(id, requestId)).rejects.toMatchObject({
+          code: 'request_sending',
+        });
+        return network.submit(submission);
+      });
+      await eve.approve(id, requestId);
+      await eve.send(id, requestId);
+      expect(network.submissions).toHaveLength(1);
+    });
+
     it('is never called cancelled when it was too late', async () => {
       const requestId = await pay(apps[0]!);
       const seen: unknown[] = [];
@@ -194,7 +232,7 @@ describe(
         const ann = await cancelUnaware(requestId);
         seen.push(await request(ann, requestId), await request(apps[1]!, requestId));
         await expect(apps[1]!.send(id, requestId)).rejects.toMatchObject({
-          code: 'request_not_open',
+          code: 'request_sending',
         });
         return network.submit(submission);
       });
@@ -234,6 +272,42 @@ describe('a closed request', { timeout: PATIENCE }, () => {
     expect(requests.get(outdated)).toMatchObject({
       status: 'outdated',
       closedAt: TIME + 2,
+    });
+  });
+});
+
+describe('a refused request', { timeout: PATIENCE }, () => {
+  it('stays refused when a removed member comes back', async () => {
+    const [ann, bob, eve] = apps;
+    const poor = await pay(ann!, 1000n);
+    await eve!.approve(id, poor);
+    await bob!.decline(id, poor);
+    expect(await request(ann!, poor)).toMatchObject({ status: 'open' });
+    const replace = async (members: number[], confirming: SharedAccountsService[]) => {
+      const change = await changeTeam(members);
+      for (const app of confirming) {
+        await app.sync();
+        await app.confirm(id, change);
+      }
+      await ann!.sync();
+      const { canApprove } = await request(ann!, change);
+      if (canApprove) {
+        await ann!.approve(id, change, { warningsRead: true });
+      }
+      await bob!.approve(id, change, { warningsRead: true });
+      await bob!.send(id, change);
+    };
+    await replace([0, 1], [bob!]);
+    expect(await request(ann!, poor)).toMatchObject({ status: 'declined' });
+    await replace([0, 1, 2], [bob!, eve!]);
+    for (const app of [ann!, bob!, eve!]) {
+      const known = await request(app, poor);
+      expect(known).toMatchObject({ status: 'declined', canSend: false });
+      expect(known.closedAt).toBeDefined();
+    }
+    network.pay(address, 5000n);
+    await expect(ann!.send(id, poor)).rejects.toMatchObject({
+      code: 'request_not_open',
     });
   });
 });

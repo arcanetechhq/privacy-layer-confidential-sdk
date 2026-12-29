@@ -113,7 +113,8 @@ function declinedAt({
   const signers = new Set(approvals.map(({ pub }) => pub.join(',')));
   const members = new Set(pubs.map((pub) => pub.join(',')));
   const times = [...said].filter(([who]) => members.has(who) && !signers.has(who));
-  return times[pubs.length - Number(threshold)]?.[1];
+  const last = times[pubs.length - Number(threshold)] ?? [...said].at(-1);
+  return last?.[1];
 }
 
 function closedAt(

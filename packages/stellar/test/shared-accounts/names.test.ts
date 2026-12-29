@@ -6,7 +6,15 @@ const address = Keypair.random().publicKey();
 const namesOf = (name: string) => readPeople([[address, name]]).map(([, own]) => own);
 
 describe('a name a member gives', () => {
-  it.each(['Bob', ' Bob ', 'Mr. Bob', 'Борис', 'Good Co. Ltd'])('can be %s', (name) => {
+  it.each([
+    'Bob',
+    ' Bob ',
+    'Mr. Bob',
+    'Борис',
+    'Good Co. Ltd',
+    'Mcdonald...',
+    'Carl & (Ann)',
+  ])('can be %s', (name) => {
     expect(namesOf(name)).toEqual([name.trim()]);
   });
 
@@ -18,6 +26,11 @@ describe('a name a member gives', () => {
     'GABCD . . . WXYZ',
     'GABCD‥WXYZ',
     'GABCD⋯WXYZ',
+    '_GABCD...WXYZ',
+    '1GABCD...WXYZ',
+    'GABCD•••WXYZ',
+    'GABCD---WXYZ',
+    'GAB…WXYZ',
     'ＧＡＢＣＤ...ＷＸＹＺ',
     address,
     'B\u00ADob',

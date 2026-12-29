@@ -14,6 +14,7 @@ export type RegistryEntry = sharedAccount.RegistryEntry;
 export type OpenTeam = sharedAccount.OpenTeam;
 export type TeamRecord = sharedAccount.TeamRecord;
 export type FormerTeam = sharedAccount.FormerTeam;
+export type PublicTeam = FormerTeam['team'];
 export type Signature = sharedAccount.Signature;
 
 const FIELD_HEX_LENGTH = 64;

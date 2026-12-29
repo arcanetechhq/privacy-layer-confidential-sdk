@@ -6,13 +6,16 @@ import {
   samePoint,
   type FormerTeam,
   type Pair,
+  type PublicTeam,
   type PlacedNote,
   type PublishedOperation,
   type TeamRecord,
 } from './core.js';
 import { requestId, type ChangeMessage, type PaymentMessage } from './messages.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
+import { formerTeams, pastTeams } from './former-teams.js';
 import { goodConfirmations } from './confirmations.js';
+import { isMoment } from './sending.js';
 import { canBeApproved, goodApprovals, wasDeclined } from './voting.js';
 
 export type RequestStatus =
@@ -57,23 +60,6 @@ export type AccountState = {
   history: FormerTeam[];
   requests: Map<bigint, RequestState>;
 };
-
-function formerTeams(book: Book, scanned: sharedAccount.ScanResult): FormerTeam[] {
-  const former = new Map<bigint, FormerTeam>();
-  for (const known of book.joined?.history ?? []) {
-    former.set(known.team.hash, known);
-  }
-  const { joined } = book;
-  if (joined?.blind !== undefined && joined.index !== undefined) {
-    const { now: team, blind, index } = joined;
-    former.set(team.hash, { team, blind, index });
-  }
-  for (const { policy, blind, index } of scanned.records) {
-    former.set(policy.hash, { team: core.publicTeam(policy), blind, index });
-  }
-  const now = scanned.record?.policy.hash;
-  return [...former.values()].filter(({ team }) => team.hash !== now);
-}
 
 const isRequest = (
   message: Item['message'],
@@ -132,7 +118,7 @@ function addSending(state: RequestState, from: Pair, moment: bigint): void {
   const key = from.join(',');
   const before = state.sending.get(key)?.attempts ?? 0;
   const until = Number(moment);
-  const attempts = until > 0 ? before + 1 : before;
+  const attempts = isMoment(until) ? before + 1 : before;
   state.sending.set(key, { from, until, attempts });
 }
 
@@ -188,7 +174,7 @@ function statusOf(
   runtime: Runtime,
   book: Book,
   request: RequestState,
-  record: AccountState['record'],
+  { record, past }: { record: AccountState['record']; past: readonly PublicTeam[] },
 ): RequestStatus {
   const { message, status } = request;
   if (request.operation) {
@@ -210,7 +196,9 @@ function statusOf(
   if (outdated) {
     return 'outdated';
   }
-  return canBeApproved(request) && !wasDeclined(book, request) ? 'open' : 'declined';
+  return canBeApproved(request) && !wasDeclined(book, request, past)
+    ? 'open'
+    : 'declined';
 }
 
 export function readState(runtime: Runtime, book: Book): AccountState {
@@ -228,6 +216,8 @@ export function readState(runtime: Runtime, book: Book): AccountState {
   const money = new Map(
     [...scanned.change, ...incoming].map((note) => [note.index, note]),
   );
+  const history = formerTeams(book, scanned);
+  const past = pastTeams(book, record, history);
   const requests = collectRequests(book);
   addAnswers(book, requests);
   const spenders = recordSpenders(book, scanned);
@@ -242,14 +232,14 @@ export function readState(runtime: Runtime, book: Book): AccountState {
     }
     request.confirmations = goodConfirmations(book, request, now);
     request.approvals = request.team ? goodApprovals(book, request, request.team) : [];
-    request.status = statusOf(runtime, book, request, record);
+    request.status = statusOf(runtime, book, request, { record, past });
   }
   return {
     record,
     now,
     change: scanned.change,
     money: [...money.values()],
-    history: formerTeams(book, scanned),
+    history,
     requests,
   };
 }

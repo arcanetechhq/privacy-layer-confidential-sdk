@@ -5,7 +5,7 @@ import { SharedAccountError } from './errors.js';
 import type { ChangeMessage, PaymentMessage } from './messages.js';
 import { checkPayment } from './requests.js';
 import { prepareSubmission, proveSubmission, requireOpen } from './send.js';
-import { requireNotSending, SENDING_MS } from './sending.js';
+import { requireNobodyElseSending, requireNotSending, SENDING_MS } from './sending.js';
 import type { RequestState } from './state.js';
 import { approveChange, confirmChange } from './team-change.js';
 import { askWallet, consentText } from './wallet-consent.js';
@@ -144,7 +144,6 @@ function wasRefused(error: unknown): boolean {
   return typeof reason === 'string' && reason !== TIMED_OUT;
 }
 
-/** Zero says that nothing is being sent any more. */
 const tellSending = (
   runtime: Runtime,
   { book, state }: Opened,
@@ -156,6 +155,14 @@ const tellSending = (
     request,
     until: BigInt(until),
   });
+
+/** Says that nothing is being sent any more. Every time with another number: the same words twice are one message. */
+function tellStopped(runtime: Runtime, opened: Opened, request: bigint): Promise<void> {
+  const told = opened.book.items.filter(
+    ({ message }) => message.kind === 'sending' && message.request === request,
+  );
+  return tellSending(runtime, opened, request, told.length);
+}
 
 /** A "no" that came before the others knew about the sending, or while the proof was made. */
 async function requireStillOpen(
@@ -175,6 +182,7 @@ async function attempt(
   const { runtime } = workspace;
   const { book, state, snapshot } = opened;
   const request = findRequest(state, requestId);
+  requireNobodyElseSending(runtime, request);
   const operation = await prepareSubmission(runtime, book, {
     state,
     snapshot,
@@ -191,7 +199,7 @@ async function attempt(
     return await runtime.config.relay.submit(submission);
   } catch (error) {
     if (!isOnItsWay || wasRefused(error)) {
-      await tellSending(runtime, opened, id, 0);
+      await tellStopped(runtime, opened, id);
     }
     throw error;
   }
