@@ -31,6 +31,8 @@ export type SharedAccountRequest = {
   formerTeam?: { members: string[]; threshold: number };
   /** The member who sends the request right now. Until it is done or has failed nobody can stop it. */
   sendingBy?: string;
+  /** It was cancelled or refused when somebody was already sending it. The end is known when `sendingBy` is gone. */
+  isStopLate: boolean;
   /** This person has agreed in the wallet, and their approval is added when everybody has confirmed. */
   willApprove: boolean;
   /** When the request was closed, unix time in milliseconds. Missing while it is open, and when nobody told. */
@@ -162,6 +164,27 @@ function teamsOf({
   };
 }
 
+/** While somebody sends the request a "no" decides nothing, so it is not shown as closed. */
+function progressOf(
+  runtime: Runtime,
+  book: Book,
+  request: RequestState,
+  name: (pub: Pair) => string | undefined,
+): Pick<SharedAccountRequest, 'status' | 'sendingBy' | 'isStopLate' | 'closedAt'> {
+  const { status } = request;
+  const sender = senderOf(runtime, request);
+  if (sender) {
+    const isStopLate = status !== 'open';
+    return { status: 'open', sendingBy: name(sender) ?? '', isStopLate };
+  }
+  const closed = closedAt(runtime, book, request);
+  return {
+    status,
+    isStopLate: false,
+    ...(closed === undefined ? {} : { closedAt: closed }),
+  };
+}
+
 export function viewRequest(
   runtime: Runtime,
   book: Book,
@@ -175,21 +198,17 @@ export function viewRequest(
   ];
   const isChange = message.kind === 'change';
   const recipient = isChange ? undefined : payeeOf(message);
-  const sender = senderOf(runtime, request);
-  const closed = closedAt(runtime, book, request);
   return {
     id: fieldHex(message.request.id),
     kind: isChange ? 'team-change' : kindOf(message.request),
-    status: request.status,
+    ...progressOf(runtime, book, request, name),
     author: name(request.author),
     expiresAt: Number(message.expiresAt),
     ...createdAt(runtime, request),
     summary: summarize(message.request),
     ...(recipient ? { recipient } : {}),
     ...teamsOf(request),
-    ...(sender ? { sendingBy: name(sender) ?? '' } : {}),
     willApprove: willApprove(runtime, book, request),
-    ...(closed === undefined ? {} : { closedAt: closed }),
     approvedBy: names(request.approvals.map(({ pub }) => pub)),
     approvalsNeeded: Number(request.team?.team.threshold ?? 0n),
     confirmedBy: names(request.confirmations.map(({ pub }) => pub)),

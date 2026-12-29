@@ -110,6 +110,12 @@ export class Workspace {
     return { book, state: readState(this.runtime, book), snapshot };
   }
 
+  /** What the members have said by now. The pool is not read again. */
+  async hear({ book }: Opened): Promise<AccountState> {
+    await this.ask(() => readChannels(this.runtime, book));
+    return readState(this.runtime, book);
+  }
+
   private async syncBook(
     book: Book,
     snapshot: PoolSnapshot,

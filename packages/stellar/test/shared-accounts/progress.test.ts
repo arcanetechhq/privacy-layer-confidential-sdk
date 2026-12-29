@@ -49,6 +49,43 @@ async function withRelay(
   return person.start();
 }
 
+/** Eve sends, and something happens during her proof. */
+const sendWhile = async (requestId: string, happens: () => Promise<unknown>) => {
+  const eve = people[2]!;
+  const { prover } = eve.config();
+  eve.overrides = {
+    prover: {
+      ...prover,
+      prove: async (operation) => {
+        await happens();
+        return prover.prove(operation);
+      },
+    },
+  };
+  const app = await eve.start();
+  await app.approve(id, requestId);
+  return app.send(id, requestId);
+};
+/** Ann cancels on a device that has not heard of the sending yet. */
+const cancelUnaware = async (requestId: string) => {
+  const [ann] = people;
+  const exchange = network.exchange();
+  let isDeaf = true;
+  ann!.overrides = {
+    exchange: {
+      ...exchange,
+      read: async (channel, after) => (isDeaf ? [] : exchange.read(channel, after)),
+      append: async (channel, body) => {
+        await exchange.append(channel, body);
+        isDeaf = false;
+      },
+    },
+  };
+  const app = await ann!.start();
+  await app.cancel(id, requestId);
+  return app;
+};
+
 beforeEach(async () => {
   network = new Network();
   people = ['ann', 'bob', 'eve', 'dan'].map((name) =>
@@ -119,6 +156,59 @@ describe('a request that is being sent', { timeout: PATIENCE }, () => {
     expect(await request(later, requestId)).toMatchObject({ status: 'cancelled' });
   });
 });
+
+describe(
+  'a request that is stopped while it is being sent',
+  {
+    timeout: PATIENCE,
+  },
+  () => {
+    it('is not sent after a cancellation that came during the proof', async () => {
+      const requestId = await pay(apps[0]!);
+      let seen: unknown;
+      const sent = sendWhile(requestId, async () => {
+        const ann = await cancelUnaware(requestId);
+        seen = await request(ann, requestId);
+      });
+      await expect(sent).rejects.toMatchObject({ code: 'request_not_open' });
+      expect(seen).toMatchObject({
+        status: 'open',
+        isStopLate: true,
+        sendingBy: people[2]!.address,
+        canSend: false,
+        canApprove: false,
+      });
+      expect(seen).not.toHaveProperty('closedAt');
+      expect(network.submissions).toHaveLength(0);
+      for (const app of apps.slice(0, 2)) {
+        const known = await request(app, requestId);
+        expect(known).toMatchObject({ status: 'cancelled', isStopLate: false });
+        expect(known).not.toHaveProperty('sendingBy');
+      }
+    });
+
+    it('is never called cancelled when it was too late', async () => {
+      const requestId = await pay(apps[0]!);
+      const seen: unknown[] = [];
+      const eve = await withRelay(2, async (submission) => {
+        const ann = await cancelUnaware(requestId);
+        seen.push(await request(ann, requestId), await request(apps[1]!, requestId));
+        await expect(apps[1]!.send(id, requestId)).rejects.toMatchObject({
+          code: 'request_not_open',
+        });
+        return network.submit(submission);
+      });
+      await eve.approve(id, requestId);
+      await eve.send(id, requestId);
+      const late = { status: 'open', isStopLate: true, sendingBy: people[2]!.address };
+      expect(seen).toMatchObject([late, late]);
+      expect(await request(apps[0]!, requestId)).toMatchObject({
+        status: 'done',
+        isStopLate: false,
+      });
+    });
+  },
+);
 
 describe('a closed request', { timeout: PATIENCE }, () => {
   it('has the time when it was closed', async () => {

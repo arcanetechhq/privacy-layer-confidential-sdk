@@ -157,12 +157,22 @@ const tellSending = (
     until: BigInt(until),
   });
 
+/** A "no" that came before the others knew about the sending, or while the proof was made. */
+async function requireStillOpen(
+  workspace: Workspace,
+  opened: Opened,
+  requestId: string,
+): Promise<void> {
+  requireOpen(findRequest(await workspace.hear(opened), requestId));
+}
+
 /** The others see that the request is being sent, until it is done or has surely failed. */
 async function attempt(
-  { runtime }: Workspace,
+  workspace: Workspace,
   opened: Opened,
   requestId: string,
 ): Promise<{ txHash?: string }> {
+  const { runtime } = workspace;
   const { book, state, snapshot } = opened;
   const request = findRequest(state, requestId);
   const operation = await prepareSubmission(runtime, book, {
@@ -174,7 +184,9 @@ async function attempt(
   await tellSending(runtime, opened, id, runtime.now() + SENDING_MS);
   let isOnItsWay = false;
   try {
+    await requireStillOpen(workspace, opened, requestId);
     const submission = await proveSubmission(runtime, operation);
+    await requireStillOpen(workspace, opened, requestId);
     isOnItsWay = true;
     return await runtime.config.relay.submit(submission);
   } catch (error) {

@@ -1,7 +1,7 @@
 import type { Runtime } from './book.js';
 import { core, type Pair } from './core.js';
 import { SharedAccountError } from './errors.js';
-import type { RequestState } from './state.js';
+import type { RequestState, RequestStatus } from './state.js';
 
 /** A proof and the answer of the network take less. A member who disappeared stops nobody for longer. */
 export const SENDING_MS = 180_000;
@@ -10,13 +10,16 @@ const MOST_MS = 2 * SENDING_MS;
 /** Whoever announces it again and again without sending stops the others no more. */
 const MOST_ATTEMPTS = 3;
 
+/** A "no" may come when the operation is already on its way, so its sender is shown until the end is known. */
+const MAY_BE_ON_ITS_WAY = new Set<RequestStatus>(['open', 'cancelled', 'declined']);
+
 /** Who sends this request right now, as they told the others. Only a member in force can send, and only what is approved. */
 export function senderOf(
   { now }: Pick<Runtime, 'now'>,
   { status, sending, team, approvals }: RequestState,
 ): Pair | undefined {
   const isApproved = team && BigInt(approvals.length) >= team.team.threshold;
-  if (status !== 'open' || !isApproved) {
+  if (!MAY_BE_ON_ITS_WAY.has(status) || !isApproved) {
     return undefined;
   }
   const time = now();
