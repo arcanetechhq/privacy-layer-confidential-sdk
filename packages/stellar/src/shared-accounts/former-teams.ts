@@ -41,19 +41,28 @@ export function pastTeams(
 /** An operation writes the record of the team after two other notes. */
 const RECORD_PLACE = 2;
 
+/** The record this one replaced. A member may report an operation falsely, so all that is known must agree. */
+function replacedBy({ operations }: Book, { index }: TeamRecord): bigint | undefined {
+  const told = operations
+    .filter(({ at }) => at + RECORD_PLACE === index)
+    .map((operation) => recordNullifier(operation));
+  return new Set(told).size === 1 ? told[0] : undefined;
+}
+
 /**
  * The teams since this person joined or came back. What was said while they were out is not known to
  * them, so an older request counts only after its author has said it again. `undefined` when they were
- * never out. Read from the pool alone: every record is followed back to the one it replaced.
+ * never out: every record is followed back to the one it replaced, and no invitation says otherwise.
  */
 export function teamsSinceReturn(
   { me }: Pick<Runtime, 'me'>,
-  { account, operations }: Book,
+  book: Book,
   { record: present, records }: sharedAccount.ScanResult,
 ): ReadonlySet<bigint> | undefined {
   if (!present) {
     return undefined;
   }
+  const { account, joined } = book;
   const own = new Map(
     records.map((record) => [core.recordOf(account, record), record]),
   );
@@ -62,13 +71,14 @@ export function teamsSinceReturn(
   let replaced: bigint | undefined;
   while (record) {
     since.add(record.policy.hash);
-    const at: number = record.index - RECORD_PLACE;
-    const operation = operations.find((known) => known.at === at);
-    replaced = operation && recordNullifier(operation);
+    replaced = replacedBy(book, record);
     record = replaced === undefined ? undefined : own.get(replaced);
   }
-  const isFirst = replaced === core.recordOf(account);
-  return isFirst && core.inTeam(account.genesis.pubs, me) ? undefined : since;
+  const wasAlwaysIn =
+    replaced === core.recordOf(account) &&
+    core.inTeam(account.genesis.pubs, me) &&
+    (!joined || core.inTeam(joined.now.pubs, me));
+  return wasAlwaysIn ? undefined : since;
 }
 
 /** What an inviting member told about former teams is used only when it can be read. */

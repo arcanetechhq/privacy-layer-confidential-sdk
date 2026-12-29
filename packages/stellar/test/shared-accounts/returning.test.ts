@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
-import { createRuntime } from '../../src/shared-accounts/book.js';
+import { createRuntime, type Book } from '../../src/shared-accounts/book.js';
+import { core } from '../../src/shared-accounts/core.js';
+import { scanBook } from '../../src/shared-accounts/scan.js';
 import { post } from '../../src/shared-accounts/channels.js';
 import { readState } from '../../src/shared-accounts/state.js';
 import { openStoreFile } from '../../src/shared-accounts/store.js';
-import { readableHistory } from '../../src/shared-accounts/former-teams.js';
+import {
+  readableHistory,
+  teamsSinceReturn,
+} from '../../src/shared-accounts/former-teams.js';
 import { Network, USDC } from './network.js';
 import { Person, soon } from './person.js';
 
@@ -289,6 +294,31 @@ describe('a request belongs to its author', { timeout: PATIENCE }, () => {
     await bob!.approve(id, open);
     await bob!.send(id, open);
     expect(await request(dan!, open)).toMatchObject({ status: 'done' });
+  });
+
+  it('is not shown as open by a false report of an operation', async () => {
+    const [ann, , eve] = apps;
+    await pay(ann!);
+    await replace([0, 1]);
+    await replace([0, 1, 2], [eve!]);
+    await eve!.sync();
+    const founder = await bookOf(0);
+    const { runtime, book } = await bookOf(2);
+    const sinceOf = (known: Book, me = runtime) =>
+      teamsSinceReturn(me, known, scanBook(me, known));
+    expect(sinceOf(founder.book, founder.runtime)).toBeUndefined();
+    expect(sinceOf(book)?.size).toBe(1);
+    const last = book.operations.at(-1)!;
+    const signals = last.signals.with(2, core.recordOf(book.account));
+    const lie = { ...last, signals };
+    const others = book.operations.slice(0, -1);
+    const uninvited = { ...book };
+    delete uninvited.joined;
+    // Next to the true report, and alone but against the invitation.
+    expect(sinceOf({ ...uninvited, operations: [lie, ...book.operations] })?.size).toBe(
+      1,
+    );
+    expect(sinceOf({ ...book, operations: [...others, lie] })?.size).toBe(1);
   });
 });
 
