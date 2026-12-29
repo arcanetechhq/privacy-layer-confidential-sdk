@@ -216,13 +216,14 @@ export async function prepareConfidentialTransferProofDual(
   const applicationId = poolService.getApplicationId();
   const { legA, legB, recipientSlot, deposits, changeCoin, feeCoin, publicInput } =
     await buildDualTransferProofContext(parameters, applicationId, sdk);
+  const resolvedDeposits = padDepositSlotsToLayout(sdk, deposits);
   const auditPublicKey = poolService.getAuditPublicKey();
   const proof = await proveDualConfidentialTransfer({
     sdk,
     publicInput,
     legA,
     legB,
-    deposits,
+    deposits: resolvedDeposits,
     applicationId,
     ...(auditPublicKey ? { auditPublicKey } : {}),
   });
@@ -234,7 +235,7 @@ export async function prepareConfidentialTransferProofDual(
       parameters,
       primary: legA,
       secondary: legB,
-      slots: deposits,
+      slots: resolvedDeposits,
     })),
     applicationIdsPlaintext: buildDualTransferApplicationIds(
       sdk,

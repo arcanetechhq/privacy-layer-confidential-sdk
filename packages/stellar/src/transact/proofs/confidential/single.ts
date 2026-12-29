@@ -192,23 +192,23 @@ export async function prepareConfidentialTransferProof(
     }),
   );
   const applicationId = poolService.getApplicationId();
-  const noteStroops = BigInt(parameters.coin.value);
   const built = await buildTransferProofInputs({
     sdk,
     applicationId,
     input: parameters,
-    noteStroops,
+    noteStroops: BigInt(parameters.coin.value),
   });
   const audit = buildTransferAuditParameters({
     poolService,
     applicationId,
     nAuditSlots: sdk.getLayout().nAuditSlots,
   });
+  const deposits = padDepositSlotsToLayout(sdk, built.deposits);
   const proof = await proveTransaction({
     sdk,
     publicInput: built.publicInput,
     withdrawObject: built.withdrawObject,
-    deposits: built.deposits,
+    deposits,
     audit,
   });
   return {
@@ -218,7 +218,7 @@ export async function prepareConfidentialTransferProof(
       sdk,
       parameters,
       stateRootDecimal: built.witness.stateRoot,
-      slots: built.deposits,
+      slots: deposits,
       withdraws: [built.withdrawObject],
     })),
     applicationIdsPlaintext: buildSingleTransferApplicationIds(
