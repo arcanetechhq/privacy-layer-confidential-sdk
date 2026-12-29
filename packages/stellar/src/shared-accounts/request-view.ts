@@ -16,6 +16,8 @@ export type SharedAccountRequest = {
   author: string | undefined;
   /** Unix time in milliseconds. */
   expiresAt: number;
+  /** Said by the author, unix time in milliseconds. Missing when it can not be true. */
+  createdAt?: number;
   /** Computed from what is signed. Empty for a merge and for a team change. */
   summary: RequestSummary;
   /**
@@ -83,6 +85,18 @@ const outdatedBy = (book: Book, record: bigint | undefined) =>
 
 const notLater = ({ now }: Runtime, time: number | undefined) =>
   time === undefined ? undefined : Math.min(time, now());
+
+/** The author can write anything here, so an impossible time is not shown. */
+function createdAt(
+  runtime: Runtime,
+  { message }: RequestState,
+): Pick<SharedAccountRequest, 'createdAt'> {
+  const { at, expiresAt } = message;
+  if (at === undefined || at <= 0n || at > expiresAt) {
+    return {};
+  }
+  return { createdAt: Math.min(Number(at), runtime.now()) };
+}
 
 /** The refusal after which too few were left to approve. Later ones change nothing. */
 function declinedAt({
@@ -169,6 +183,7 @@ export function viewRequest(
     status: request.status,
     author: name(request.author),
     expiresAt: Number(message.expiresAt),
+    ...createdAt(runtime, request),
     summary: summarize(message.request),
     ...(recipient ? { recipient } : {}),
     ...teamsOf(request),

@@ -11,11 +11,15 @@ import {
   type SharedRequest,
 } from './core.js';
 import { SharedAccountError } from './errors.js';
-import { requestId, type Deadline, type PaymentMessage } from './messages.js';
+import { requestId, type PaymentMessage, type RequestTimes } from './messages.js';
 
-export const newDeadline = (expiresAt: number): Deadline => ({
+export const newDeadline = (
+  { now }: Pick<Runtime, 'now'>,
+  expiresAt: number,
+): Required<RequestTimes> => ({
   nonce: core.randomScalar(),
   expiresAt: BigInt(Math.floor(expiresAt)),
+  at: BigInt(now()),
 });
 
 type Payout = sharedAccount.Payout;
@@ -92,7 +96,7 @@ export async function buildPayment(
           payouts: [empty, ...(fee ? [fee] : [])],
           withdrawal: { value: amount, asset: token, to: addressPair(recipient) },
         };
-  const deadline = newDeadline(intent.expiresAt);
+  const deadline = newDeadline(runtime, intent.expiresAt);
   const request = core.readRequest({
     ...core.createRequest(parts),
     id: requestId(deadline),
@@ -106,8 +110,12 @@ export async function buildPayment(
   };
 }
 
-export function buildMerge(asset: string, expiresAt: number): PaymentMessage {
-  const deadline = newDeadline(expiresAt);
+export function buildMerge(
+  runtime: Pick<Runtime, 'now'>,
+  asset: string,
+  expiresAt: number,
+): PaymentMessage {
+  const deadline = newDeadline(runtime, expiresAt);
   return {
     kind: 'request',
     purpose: 'merge',

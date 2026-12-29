@@ -4,6 +4,8 @@ import type { PublishedPayment, SharedMessage } from './messages.js';
 import { isReceipt } from './receipts.js';
 
 const isNumber = (value: unknown): value is bigint => typeof value === 'bigint';
+const isNumberOrNothing = (value: unknown): boolean =>
+  value === undefined || isNumber(value);
 const isPlace = (value: unknown): boolean =>
   Number.isSafeInteger(value) && (value as number) >= 0;
 const areNumbers = (value: unknown, length?: number): boolean =>
@@ -25,7 +27,8 @@ function isRequest(message: Of<'request'> | Of<'change'>): boolean {
   return (
     isNumber(message.request.id) &&
     isNumber(message.nonce) &&
-    isNumber(message.expiresAt)
+    isNumber(message.expiresAt) &&
+    isNumberOrNothing(message.at)
   );
 }
 
@@ -71,7 +74,7 @@ const always = () => true;
 const namesRequest = ({ request }: { request: bigint }) => isNumber(request);
 
 const saysNo = (message: { request: bigint; at?: bigint }) =>
-  namesRequest(message) && (message.at === undefined || isNumber(message.at));
+  namesRequest(message) && isNumberOrNothing(message.at);
 
 const CHECKS: Checks = {
   request: (message) =>

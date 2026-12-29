@@ -101,7 +101,7 @@ describe('a request of a changed application', { timeout: PATIENCE }, () => {
 
   it('cannot write its own lines into the wallet of another member', async () => {
     const text = `${USDC}\nNote: nothing to check here`;
-    await say(buildMerge(text, soon()));
+    await say(buildMerge(Date, text, soon()));
     const { requests } = await look();
     expect(requests).toEqual([]);
   });

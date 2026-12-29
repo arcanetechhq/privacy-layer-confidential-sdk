@@ -123,7 +123,7 @@ describe('a member with a changed application', { timeout: PATIENCE }, () => {
       { to: { ...payout.to, nkCommit } },
       { app: payout.app + 1n },
     ]) {
-      const next = newDeadline(soon());
+      const next = newDeadline(Date, soon());
       const payouts = [{ ...payout, ...change }, fee] as const;
       const request = { ...message.request, id: requestId(next), payouts };
       await say({ ...message, ...next, request });
@@ -518,7 +518,7 @@ describe('a fee', { timeout: PATIENCE }, () => {
   });
 
   it('keeps the number of a request bound to its deadline', () => {
-    const deadline = newDeadline(1000);
+    const deadline = newDeadline(Date, 1000);
     expect(requestId(deadline)).not.toBe(requestId({ ...deadline, expiresAt: 1001n }));
   });
 });

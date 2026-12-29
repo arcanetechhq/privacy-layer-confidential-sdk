@@ -102,7 +102,7 @@ export class SharedAccountsService {
     input: { asset: string; expiresAt: number },
   ): Promise<string> {
     return this.propose(accountId, async () =>
-      buildMerge(input.asset, input.expiresAt),
+      buildMerge(this.runtime, input.asset, input.expiresAt),
     );
   }
 

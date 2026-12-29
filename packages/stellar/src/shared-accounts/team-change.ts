@@ -129,7 +129,7 @@ export async function proposeTeam(
   const state = requireInForce(known);
   const entries = await membersToBe(runtime, intent.members);
   const team = preparedTeam(runtime, book, state, { ...intent, entries });
-  const deadline = newDeadline(intent.expiresAt);
+  const deadline = newDeadline(runtime, intent.expiresAt);
   const request = core.readRequest({
     ...core.createRequest({
       newTeam: team,

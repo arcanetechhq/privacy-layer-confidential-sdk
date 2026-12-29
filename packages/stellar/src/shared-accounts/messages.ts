@@ -16,7 +16,10 @@ import { sha256, type Channel } from './secrets.js';
 /** The number of a request is a hash of these two, so nobody can move the deadline of a signed request. */
 export type Deadline = { nonce: bigint; expiresAt: bigint };
 
-export type PaymentMessage = Deadline & {
+/** `at`: when the author of the request made it, for people to read. */
+export type RequestTimes = Deadline & { at?: bigint };
+
+export type PaymentMessage = RequestTimes & {
   kind: 'request';
   purpose: 'payment' | 'withdrawal' | 'merge';
   request: SharedRequest;
@@ -25,7 +28,7 @@ export type PaymentMessage = Deadline & {
   /** Token of the notes to merge. */
   asset?: string;
 };
-export type ChangeMessage = Deadline & {
+export type ChangeMessage = RequestTimes & {
   kind: 'change';
   request: SharedRequest;
   /** Wallets of the next team, in the order of its keys. */

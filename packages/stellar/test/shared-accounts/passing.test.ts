@@ -384,11 +384,11 @@ describe('a file', { timeout: PATIENCE }, () => {
     });
 
     it('is not heard when somebody else signed it', async () => {
-      const merge = buildMerge(USDC, soon());
+      const merge = buildMerge(Date, USDC, soon());
       await expect(bob.openFile(await forge(people.eve, merge))).rejects.toMatchObject({
         code: 'not_for_you',
       });
-      const other = core.toMessage(buildMerge(USDC, soon()));
+      const other = core.toMessage(buildMerge(Date, USDC, soon()));
       const text = await forge(people.ann, merge, (signed) => ({
         ...signed,
         text: other,

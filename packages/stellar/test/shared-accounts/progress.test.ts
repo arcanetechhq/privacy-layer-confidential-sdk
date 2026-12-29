@@ -66,6 +66,17 @@ beforeEach(async () => {
   network.pay(address, 100n);
 }, PATIENCE);
 
+describe('the time a request was made', { timeout: PATIENCE }, () => {
+  it('is known to every member', async () => {
+    const [ann, bob] = apps;
+    const before = Date.now();
+    const requestId = await pay(ann!);
+    const { createdAt } = await request(bob!, requestId);
+    expect(createdAt).toBeGreaterThanOrEqual(before);
+    expect(createdAt).toBeLessThanOrEqual(Date.now());
+  });
+});
+
 describe('a request that is being sent', { timeout: PATIENCE }, () => {
   it('is shown to the others and can no longer be stopped', async () => {
     const [ann, , eve] = apps;
