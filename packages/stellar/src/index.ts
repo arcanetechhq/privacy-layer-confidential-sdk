@@ -75,6 +75,7 @@ export { createStellarSharedAccounts } from './shared-accounts/stellar/connect.j
 export type { StellarSharedAccountsConfig } from './shared-accounts/stellar/connect.js';
 export { SharedAccountError } from './shared-accounts/errors.js';
 export { SharedAccountExchangeError } from './shared-accounts/exchange.js';
+export type { SendStage as SharedAccountSendStage } from './shared-accounts/send-stage.js';
 export type { SharedAccountsService } from './shared-accounts/service.js';
 export type { NewAccountIntent } from './shared-accounts/creation.js';
 export type { OpenedFile as SharedAccountOpenedFile } from './shared-accounts/unpacking.js';

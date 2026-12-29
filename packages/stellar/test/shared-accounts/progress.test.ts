@@ -248,6 +248,51 @@ describe(
   },
 );
 
+describe('the stages of a sending', { timeout: PATIENCE }, () => {
+  const STAGES = [
+    'checking',
+    'preparing',
+    'proving',
+    'rechecking',
+    'submitting',
+    'verifying',
+  ];
+
+  it('are told in order, and what listens cannot stop it', async () => {
+    const [ann, bob] = apps;
+    const requestId = await pay(ann!);
+    await bob!.approve(id, requestId);
+    const told: string[] = [];
+    const onStage = (stage: string) => {
+      told.push(stage);
+      throw new Error('A mistake of the page.');
+    };
+    await bob!.send(id, requestId, { onStage });
+    expect(told).toEqual(STAGES);
+    expect(await request(ann!, requestId)).toMatchObject({ status: 'done' });
+  });
+
+  it('start again when another operation of the account came first', async () => {
+    const [ann, bob] = apps;
+    network.pay(address, 100n);
+    const first = await pay(ann!);
+    const second = await pay(ann!);
+    await bob!.approve(id, second);
+    let isFirst = true;
+    const eve = await withRelay(2, async (submission) => {
+      if (isFirst) {
+        isFirst = false;
+        await bob!.send(id, second);
+      }
+      return network.submit(submission);
+    });
+    await eve.approve(id, first);
+    const told: string[] = [];
+    await eve.send(id, first, { onStage: (stage) => told.push(stage) });
+    expect(told).toEqual([...STAGES.slice(0, -1), ...STAGES]);
+  });
+});
+
 describe('a closed request', { timeout: PATIENCE }, () => {
   it('has the time when it was closed', async () => {
     const [ann, bob, eve] = apps;

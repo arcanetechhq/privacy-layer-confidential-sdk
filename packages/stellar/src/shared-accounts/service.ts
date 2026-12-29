@@ -1,11 +1,4 @@
-import {
-  approveRequest,
-  askAbout,
-  confirmRequest,
-  signRequest,
-  submitRequest,
-  waitUntilDone,
-} from './actions.js';
+import { approveRequest, askAbout, confirmRequest, signRequest } from './actions.js';
 import { agree, forgetAgreed } from './agreed.js';
 import { createRuntime, type Runtime } from './book.js';
 import { post } from './channels.js';
@@ -18,6 +11,8 @@ import { packInvitation, packRequest } from './passing.js';
 import type { OpenedFile } from './unpacking.js';
 import type { SharedAccountsConfig } from './ports.js';
 import { buildMerge, buildPayment, type PaymentIntent } from './requests.js';
+import { sendRequest } from './send-request.js';
+import type { SendOptions } from './send-stage.js';
 import { requireNotSending } from './sending.js';
 import { payDebts } from './sign-agreed.js';
 import { readState } from './state.js';
@@ -161,13 +156,15 @@ export class SharedAccountsService {
     return this.answer(accountId, requestId, 'cancel');
   }
 
-  /** Any member of the team can send an approved request. */
-  send(accountId: string, requestId: string): Promise<{ txHash?: string }> {
-    return this.workspace.inTurn(async () => {
-      const sent = await submitRequest(this.workspace, accountId, requestId);
-      await waitUntilDone(this.workspace, accountId, requestId);
-      return sent;
-    });
+  /** Any member of the team can send an approved request. `onStage` hears what the device is doing. */
+  send(
+    accountId: string,
+    requestId: string,
+    options: SendOptions = {},
+  ): Promise<{ txHash?: string }> {
+    return this.workspace.inTurn(() =>
+      sendRequest(this.workspace, accountId, { ...options, requestId }),
+    );
   }
 
   /** An encrypted file with the secrets and the money of one account. It works without any service, and nobody can restore its password. */
