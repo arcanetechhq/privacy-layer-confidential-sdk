@@ -178,7 +178,7 @@ export function createPoolEventReader(
 ): PoolEventReader {
   const patiently = createPatientReads();
   const filters = filtersFor(poolContract);
-  let kept: ReturnType<typeof readKept> | undefined;
+  let known: Awaited<ReturnType<typeof readKept>> | undefined;
   let isSaved = false;
   const nextPage = async (cursor?: string): Promise<rpc.Api.GetEventsResponse> => {
     if (cursor !== undefined) {
@@ -188,33 +188,36 @@ export function createPoolEventReader(
     const startLedger = oldestLedger + 1;
     return server.getEvents({ filters, startLedger, limit: PAGE_SIZE });
   };
-  return {
-    read: async () => {
-      kept ??= readKept(server, file).catch((error: unknown) => {
-        kept = undefined;
-        throw error;
-      });
-      const known = await kept;
-      const { history } = known;
-      for (;;) {
-        const page = await nextPage(known.cursor);
-        // Kept only when the whole page was read, so a failure half-way loses nothing.
-        const { operations, notes, exits } = await readPage(server, patiently, page);
-        history.operations.push(...operations);
-        history.notes.push(...notes);
-        history.exits.push(...exits);
-        const isEnd = page.cursor === known.cursor || reachesEnd(page);
-        const { cursor } = page;
-        known.cursor = cursor;
-        isSaved &&= page.events.length === 0;
-        if (isEnd) {
-          if (file && !isSaved) {
-            await file.save({ history, cursor }, page.oldestLedger);
-            isSaved = true;
-          }
-          return history;
+  const readOn = async (): Promise<PoolHistory> => {
+    known ??= await readKept(server, file);
+    const { history } = known;
+    for (;;) {
+      const page = await nextPage(known.cursor);
+      // Kept only when the whole page was read, so a failure half-way loses nothing.
+      const { operations, notes, exits } = await readPage(server, patiently, page);
+      history.operations.push(...operations);
+      history.notes.push(...notes);
+      history.exits.push(...exits);
+      const isEnd = page.cursor === known.cursor || reachesEnd(page);
+      const { cursor } = page;
+      known.cursor = cursor;
+      isSaved &&= page.events.length === 0;
+      if (isEnd) {
+        if (file && !isSaved) {
+          await file.save({ history, cursor }, page.oldestLedger);
+          isSaved = true;
         }
+        return history;
       }
+    }
+  };
+  let reading: Promise<unknown> = Promise.resolve();
+  return {
+    // One after another: all callers continue from the same place.
+    read: () => {
+      const next = reading.then(() => readOn());
+      reading = next.catch(() => {});
+      return next;
     },
   };
 }

@@ -64,9 +64,9 @@ describe('pool events', () => {
     const clock = { latest: 45 };
     const { server, asked } = nodeAt(clock);
     const reader = createPoolEventReader(server, POOL);
-    const first = await reader.read();
+    const [first] = await Promise.all([reader.read(), reader.read()]);
     expect(first.notes).toHaveLength(6);
-    expect(asked).toHaveLength(5);
+    expect(asked).toHaveLength(6);
     clock.latest = 50;
     const second = await reader.read();
     expect(second.notes).toHaveLength(7);

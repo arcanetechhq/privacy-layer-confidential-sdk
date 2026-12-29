@@ -18,7 +18,7 @@ const areEntries = (list: unknown): boolean =>
   );
 
 const isKept = ({ history, cursor }: Partial<KeptHistory>): boolean =>
-  typeof cursor === 'string' &&
+  /^\d+(-\d+)?$/u.test(String(cursor)) &&
   areEntries(history?.operations) &&
   areEntries(history?.notes) &&
   areEntries(history?.exits);

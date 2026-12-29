@@ -1,3 +1,5 @@
+import { Buffer } from 'buffer';
+import { hash } from '@stellar/stellar-sdk';
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book, TeamEntry } from './book.js';
 import { checkOnce } from './checked-signatures.js';
@@ -47,11 +49,12 @@ export function goodConfirmations(
   }
   const request = openChange(book, message);
   const teams = teamsBefore(book, state, now);
+  // Another member may have repeated the request with something else in it.
+  const digest = Buffer.from(hash(Buffer.from(core.toMessage(request)))).toString(
+    'hex',
+  );
   const isGood = (given: sharedAccount.Confirmation, team: PublicTeam): boolean => {
-    const { id, newTeam, record } = request;
-    const isOpen = newTeam !== undefined && 'epochSecret' in newTeam;
-    const subject = [id, record, newTeam?.hash, team.hash, isOpen].join(',');
-    return checkOnce(given, subject, () =>
+    return checkOnce(given, `${digest},${team.hash}`, () =>
       core.isConfirmation(book.account, request, team, given),
     );
   };
