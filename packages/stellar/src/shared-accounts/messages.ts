@@ -13,8 +13,16 @@ import type { People } from './names.js';
 import type { Receipt } from './receipts.js';
 import { sha256, type Channel } from './secrets.js';
 
-/** The number of a request is a hash of these two, so nobody can move the deadline of a signed request. */
-export type Deadline = { nonce: bigint; expiresAt: bigint };
+/**
+ * The number of a request is a hash of these, so nobody can move the deadline of a signed request or
+ * become its author by repeating it.
+ */
+export type Deadline = {
+  nonce: bigint;
+  expiresAt: bigint;
+  /** Missing in requests of earlier versions, which can no longer be approved. */
+  author?: Pair;
+};
 
 /** `at`: when the author of the request made it, for people to read. */
 export type RequestTimes = Deadline & { at?: bigint };
@@ -86,8 +94,17 @@ export const isIntroduction = ({ kind }: SharedMessage): boolean =>
 
 const REQUEST_DOMAIN = 0x53_41_52_51n;
 
-export const requestId = ({ nonce, expiresAt }: Deadline): bigint =>
-  core.poseidon(REQUEST_DOMAIN, nonce, expiresAt);
+export const requestId = ({ nonce, expiresAt, author }: Required<Deadline>): bigint =>
+  core.poseidon(REQUEST_DOMAIN, nonce, expiresAt, ...author);
+
+/** Whether the number of the request is the right one. */
+export const hasRightId = ({
+  request,
+  nonce,
+  expiresAt,
+  author,
+}: PaymentMessage | ChangeMessage): boolean =>
+  author !== undefined && request.id === requestId({ nonce, expiresAt, author });
 
 async function statement(channel: Channel, text: string): Promise<bigint> {
   const digest = await sha256(`arcane-shared-account-message\n${channel.id}\n${text}`);

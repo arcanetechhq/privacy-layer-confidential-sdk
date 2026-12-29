@@ -28,6 +28,7 @@ function isRequest(message: Of<'request'> | Of<'change'>): boolean {
     isNumber(message.request.id) &&
     isNumber(message.nonce) &&
     isNumber(message.expiresAt) &&
+    (message.author === undefined || areNumbers(message.author, 2)) &&
     isNumberOrNothing(message.at)
   );
 }

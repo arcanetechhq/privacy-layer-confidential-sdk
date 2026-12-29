@@ -1,11 +1,12 @@
 import type { Runtime } from './book.js';
+import { requireCancellable } from './carry.js';
 import { post } from './channels.js';
 import { core, type Signature } from './core.js';
 import { SharedAccountError } from './errors.js';
 import type { ChangeMessage, PaymentMessage } from './messages.js';
 import { checkPayment } from './requests.js';
 import { prepareSubmission, proveSubmission, requireOpen } from './send.js';
-import { requireNobodyElseSending, requireNotSending, SENDING_MS } from './sending.js';
+import { requireNobodyElseSending, SENDING_MS } from './sending.js';
 import type { RequestState } from './state.js';
 import { approveChange, confirmChange } from './team-change.js';
 import { askWallet, consentText } from './wallet-consent.js';
@@ -127,12 +128,12 @@ export async function askAbout(
 ): Promise<void> {
   const { book, state } = await workspace.open(accountId);
   const request = findRequest(state, requestId);
-  requireOpen(request);
   const { runtime } = workspace;
   if (action === 'Confirm') {
+    requireOpen(request);
     requireChange(request.message);
   } else {
-    requireNotSending(runtime, request);
+    requireCancellable(runtime, state, request);
   }
   await askWallet(runtime, await consentText(runtime, book, action, request.message));
 }

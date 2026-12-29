@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
+import { createRuntime } from '../../src/shared-accounts/book.js';
+import { post } from '../../src/shared-accounts/channels.js';
+import { readState } from '../../src/shared-accounts/state.js';
+import { openStoreFile } from '../../src/shared-accounts/store.js';
 import { readableHistory } from '../../src/shared-accounts/former-teams.js';
 import { Network, USDC } from './network.js';
 import { Person, soon } from './person.js';
@@ -133,6 +137,117 @@ describe('a member who comes back', { timeout: PATIENCE }, () => {
     await dan!.approve(id, paid);
     await dan!.send(id, paid);
     expect(await request(ann!, paid)).toMatchObject({ status: 'done' });
+  });
+});
+
+/** What a changed application of one member does: repeats a request in the present team, and cancels it. */
+const repeat = async (
+  place: number,
+  requestId: string,
+  { cancel }: { cancel: boolean },
+) => {
+  const runtime = await createRuntime(people[place]!.config());
+  const file = await openStoreFile(runtime);
+  const { books } = await file.load();
+  const [book] = books;
+  const { now, requests } = readState(runtime, book!);
+  const { message } = requests.get(BigInt(`0x${requestId}`))!;
+  await post(runtime, book!, now!, message);
+  if (cancel) {
+    await post(runtime, book!, now!, { kind: 'cancel', request: message.request.id });
+  }
+};
+
+describe('a request belongs to its author', { timeout: PATIENCE }, () => {
+  it('also when a member repeats it to cancel it', async () => {
+    const [ann, bob, eve] = apps;
+    const paid = await pay(ann!);
+    const removal = await changeTeam([0, 1]);
+    await eve!.sync();
+    await repeat(2, paid, { cancel: true });
+    await repeat(2, removal, { cancel: true });
+    for (const app of [ann!, bob!]) {
+      expect(await request(app, paid)).toMatchObject({ status: 'open' });
+      expect(await request(app, removal)).toMatchObject({ status: 'open' });
+    }
+    expect(await request(bob!, paid)).toMatchObject({ canCancel: false });
+    await expect(bob!.cancel(id, paid)).rejects.toMatchObject(refused);
+  });
+
+  it('who alone can bring it back to those who were out', async () => {
+    const [ann, bob, eve, dan] = apps;
+    const stopped = await pay(ann!);
+    await eve!.sync();
+    await replace([0, 1]);
+    await ann!.cancel(id, stopped);
+    await replace([0, 1, 2, 3], [eve!, dan!]);
+    await bob!.sync();
+    await repeat(1, stopped, { cancel: false });
+    for (const app of [eve!, dan!]) {
+      expect(await request(app, stopped)).toMatchObject({ status: 'outdated' });
+      await expect(app.approve(id, stopped)).rejects.toMatchObject(refused);
+    }
+    // The application of the author answers on its own.
+    await ann!.sync();
+    for (const app of [eve!, dan!]) {
+      expect(await request(app, stopped)).toMatchObject({ status: 'cancelled' });
+    }
+  });
+
+  it('who can cancel it after coming back', async () => {
+    const [ann, bob, eve] = apps;
+    const own = await pay(eve!);
+    await replace([0, 1]);
+    await replace([0, 1, 2], [eve!]);
+    expect(await request(eve!, own)).toMatchObject({
+      status: 'outdated',
+      canCancel: true,
+    });
+    await eve!.cancel(id, own);
+    for (const app of [ann!, bob!, eve!]) {
+      expect(await request(app, own)).toMatchObject({
+        status: 'cancelled',
+        canCancel: false,
+      });
+    }
+  });
+
+  it('who takes it back when the refusal was heard too late', async () => {
+    const [ann, bob, eve, dan] = apps;
+    const poor = await pay(ann!);
+    await eve!.sync();
+    await replace([0, 1]);
+    const change = await changeTeam([0, 1, 2, 3]);
+    for (const app of [bob!, eve!, dan!]) {
+      await app.sync();
+      await app.confirm(id, change);
+    }
+    await ann!.sync();
+    const { canApprove } = await request(ann!, change);
+    if (canApprove) {
+      await ann!.approve(id, change, { warningsRead: true });
+    }
+    await bob!.decline(id, poor);
+    await bob!.approve(id, change, { warningsRead: true });
+    await bob!.send(id, change);
+    // The exchange shows Ann nothing new for a while.
+    const exchange = network.exchange();
+    let isDeaf = true;
+    people[0]!.overrides = {
+      exchange: {
+        ...exchange,
+        read: async (channel, after) => (isDeaf ? [] : exchange.read(channel, after)),
+      },
+    };
+    const later = await people[0]!.start();
+    expect(await request(later, poor)).toMatchObject({ status: 'open' });
+    expect(await request(eve!, poor)).toMatchObject({ status: 'open' });
+    isDeaf = false;
+    await later.sync();
+    for (const app of [later, eve!, dan!]) {
+      expect(await request(app, poor)).toMatchObject({ status: 'cancelled' });
+    }
+    expect(await request(bob!, poor)).toMatchObject({ canApprove: false });
   });
 });
 

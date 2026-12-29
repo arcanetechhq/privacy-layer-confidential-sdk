@@ -1,5 +1,6 @@
 import { willApprove } from './agreed.js';
 import { isUnsent, type Book, type Runtime, type TeamEntry } from './book.js';
+import { canCancel } from './carry.js';
 import { fieldHex, samePoint, type Pair } from './core.js';
 import { namer } from './namer.js';
 import { subjectOf } from './passing.js';
@@ -46,6 +47,8 @@ export type SharedAccountRequest = {
   canConfirm: boolean;
   canApprove: boolean;
   canSend: boolean;
+  /** Only the author can, and nobody while the request is being sent. */
+  canCancel: boolean;
   /** Something this person said about the request has not reached the exchange. `exportRequest()` passes it on. */
   isUnsent: boolean;
   /** Only for a request with the status `done`, and only when a member saw it in time. */
@@ -203,7 +206,7 @@ export function viewRequest(
     id: fieldHex(message.request.id),
     kind: isChange ? 'team-change' : kindOf(message.request),
     ...progressOf(runtime, book, request, name),
-    author: name(request.author),
+    author: request.vouched.size > 0 ? name(request.author) : undefined,
     expiresAt: Number(message.expiresAt),
     ...createdAt(runtime, request),
     summary: summarize(message.request),
@@ -215,6 +218,7 @@ export function viewRequest(
     confirmedBy: names(request.confirmations.map(({ pub }) => pub)),
     declinedBy: names(request.declinedBy),
     ...actionsOf(runtime, book, state, request),
+    canCancel: canCancel(runtime, state, request) && !senderOf(runtime, request),
     isUnsent: book.items.some(
       (item) => isUnsent(item) && subjectOf(item.message) === message.request.id,
     ),

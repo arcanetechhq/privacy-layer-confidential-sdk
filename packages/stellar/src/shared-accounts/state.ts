@@ -3,6 +3,7 @@ import type { Book, Item, Runtime, TeamEntry } from './book.js';
 import { isClosed } from './closing.js';
 import {
   core,
+  samePoint,
   type FormerTeam,
   type Pair,
   type PublicTeam,
@@ -10,7 +11,8 @@ import {
   type PublishedOperation,
   type TeamRecord,
 } from './core.js';
-import { requestId, type ChangeMessage, type PaymentMessage } from './messages.js';
+import type { ChangeMessage, PaymentMessage } from './messages.js';
+import { collectRequests } from './collect-requests.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
 import { formerTeams, pastTeams, teamsSinceReturn } from './former-teams.js';
 import { goodConfirmations } from './confirmations.js';
@@ -31,8 +33,8 @@ export type RequestStatus =
 export type RequestState = {
   message: PaymentMessage | ChangeMessage;
   author: Pair;
-  /** Everybody who brought it to one of the teams. For a newcomer the first of them need not be the author. */
-  tellers: Pair[];
+  /** Of `teams`, those in whose channel the author said it. What others bring there proves no author. */
+  vouched: Set<bigint>;
   /** Teams in whose channel the request already is. */
   teams: Set<bigint>;
   status: RequestStatus;
@@ -61,40 +63,6 @@ export type AccountState = {
   history: FormerTeam[];
   requests: Map<bigint, RequestState>;
 };
-
-const isRequest = (
-  message: Item['message'],
-): message is PaymentMessage | ChangeMessage =>
-  message.kind === 'request' || message.kind === 'change';
-
-function collectRequests(book: Book): Map<bigint, RequestState> {
-  const requests = new Map<bigint, RequestState>();
-  for (const { message, from, team } of book.items) {
-    if (!isRequest(message)) {
-      continue;
-    }
-    const known = requests.get(message.request.id);
-    if (known) {
-      known.teams.add(team);
-      known.tellers.push(from);
-      continue;
-    }
-    requests.set(message.request.id, {
-      message,
-      author: from,
-      tellers: [from],
-      teams: new Set([team]),
-      status: message.request.id === requestId(message) ? 'open' : 'invalid',
-      team: undefined,
-      approvals: [],
-      confirmations: [],
-      declinedBy: [],
-      declinedAt: new Map(),
-      sending: new Map(),
-    });
-  }
-  return requests;
-}
 
 const timeOf = (at: bigint | undefined) => (at === undefined ? undefined : Number(at));
 
@@ -128,7 +96,7 @@ function addSending(state: RequestState, from: Pair, moment: bigint): void {
 function addAnswer(state: RequestState, { message, from }: Item): void {
   switch (message.kind) {
     case 'cancel': {
-      if (core.inTeam(state.tellers, from)) {
+      if (samePoint(from, state.author)) {
         cancel(state, message.at);
       }
       break;
@@ -173,6 +141,19 @@ function operationOf(
   return book.operations.find(({ signals }) => signals[place] === mark);
 }
 
+/** Every team, or those this person knows everything about since they came back. */
+type Since = ReadonlySet<bigint> | undefined;
+
+/**
+ * An author who is in the team in force speaks for the request themselves: they would also say that it
+ * is cancelled. When they have left, the word of any member is enough.
+ */
+function isKnownAsOpen({ author, vouched, teams, team }: RequestState, since: Since) {
+  const isAuthorHere = team !== undefined && core.inTeam(team.team.pubs, author);
+  const said = isAuthorHere ? vouched : teams;
+  return since ? [...said].some((hash) => since.has(hash)) : said.size > 0;
+}
+
 function statusOf(
   runtime: Runtime,
   book: Book,
@@ -184,7 +165,7 @@ function statusOf(
   }: {
     record: AccountState['record'];
     past: readonly PublicTeam[];
-    since: ReadonlySet<bigint> | undefined;
+    since: Since;
   },
 ): RequestStatus {
   const { message, status } = request;
@@ -200,9 +181,8 @@ function statusOf(
   if (BigInt(runtime.now()) > message.expiresAt) {
     return 'expired';
   }
-  const isOfOldTeam = since && ![...request.teams].some((team) => since.has(team));
   const outdated =
-    isOfOldTeam ||
+    !isKnownAsOpen(request, since) ||
     (message.kind === 'change' &&
       record !== undefined &&
       message.request.record !== core.recordOf(book.account, record));

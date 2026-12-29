@@ -14,11 +14,12 @@ import { SharedAccountError } from './errors.js';
 import { requestId, type PaymentMessage, type RequestTimes } from './messages.js';
 
 export const newDeadline = (
-  { now }: Pick<Runtime, 'now'>,
+  { now, me }: Pick<Runtime, 'now' | 'me'>,
   expiresAt: number,
 ): Required<RequestTimes> => ({
   nonce: core.randomScalar(),
   expiresAt: BigInt(Math.floor(expiresAt)),
+  author: me,
   at: BigInt(now()),
 });
 
@@ -111,7 +112,7 @@ export async function buildPayment(
 }
 
 export function buildMerge(
-  runtime: Pick<Runtime, 'now'>,
+  runtime: Pick<Runtime, 'now' | 'me'>,
   asset: string,
   expiresAt: number,
 ): PaymentMessage {
