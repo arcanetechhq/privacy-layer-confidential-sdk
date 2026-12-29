@@ -17,6 +17,7 @@ const receipt = { time: 0, txHash: 'tx' };
 const noteOf = (leaf: bigint) => ({
   note: { leaf, ephemeralKey: [1n, 2n] as const, ciphertext: [], tag: 0n },
   receipt,
+  ledger: 1,
 });
 const read = (leaves: string[]) => {
   vi.mocked(readTreeLeafCommitments).mockResolvedValue(leaves);

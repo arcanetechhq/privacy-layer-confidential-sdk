@@ -57,7 +57,7 @@ export async function createStellarSharedAccounts(
     pool: createStellarSharedAccountPool({
       environment,
       walletPublicKey: config.member.address,
-      history: createHistoryFile(config.storage, network.poolContract),
+      history: createHistoryFile(config.storage, network),
     }),
     registryContract: network.registryContract,
     networkPassphrase: network.networkPassphrase,

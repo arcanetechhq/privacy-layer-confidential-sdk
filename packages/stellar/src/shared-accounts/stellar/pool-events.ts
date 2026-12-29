@@ -21,9 +21,9 @@ type UnplacedNote = Omit<PublishedNote, 'index'>;
 
 export type PoolHistory = {
   /** Public signals of the operations of shared accounts. */
-  operations: { signals: bigint[]; receipt: Receipt }[];
-  notes: { note: UnplacedNote; receipt: Receipt }[];
-  exits: PublishedExit[];
+  operations: { signals: bigint[]; receipt: Receipt; ledger: number }[];
+  notes: { note: UnplacedNote; receipt: Receipt; ledger: number }[];
+  exits: (PublishedExit & { ledger: number })[];
 };
 
 export type PoolEventReader = { read: () => Promise<PoolHistory> };
@@ -57,6 +57,7 @@ function readNote(event: rpc.Api.EventResponse): PoolHistory['notes'] {
         tag: hexToField(note.tag),
       },
       receipt: receiptOf(event),
+      ledger: event.ledger,
     },
   ];
 }
@@ -66,12 +67,17 @@ const EXIT_TOPIC = 'shared_withdrawn';
 const isExit = ({ topic: [name] }: rpc.Api.EventResponse): boolean =>
   name !== undefined && scValToNative(name) === EXIT_TOPIC;
 
-function readExit({ topic: topics, value }: rpc.Api.EventResponse): PublishedExit {
+function readExit({
+  topic: topics,
+  value,
+  ledger,
+}: rpc.Api.EventResponse): PoolHistory['exits'][number] {
   const [, account] = topics.map((part) => scValToNative(part) as string);
   const { nullifier } = scValToNative(value) as { nullifier: Uint8Array };
   return {
     account: account ?? '',
     nullifier: hexToField(Buffer.from(nullifier).toString('hex')),
+    ledger,
   };
 }
 
@@ -105,11 +111,13 @@ async function readOperations(
   patiently: PatientReads,
   events: readonly rpc.Api.EventResponse[],
 ): Promise<PoolHistory['operations']> {
-  const receipts = new Map(events.map((event) => [event.txHash, receiptOf(event)]));
+  const transactions = new Map(events.map((event) => [event.txHash, event]));
   const operations = await Promise.all(
-    [...receipts].map(async ([txHash, receipt]) => {
+    [...transactions].map(async ([txHash, event]) => {
       const signals = await patiently(() => readOperation(server, txHash));
-      return signals?.length === core.SHARED_SIGNAL.count ? [{ signals, receipt }] : [];
+      return signals?.length === core.SHARED_SIGNAL.count
+        ? [{ signals, receipt: receiptOf(event), ledger: event.ledger }]
+        : [];
     }),
   );
   return operations.flat();
@@ -170,7 +178,7 @@ export function createPoolEventReader(
 ): PoolEventReader {
   const patiently = createPatientReads();
   const filters = filtersFor(poolContract);
-  let known: Awaited<ReturnType<typeof readKept>> | undefined;
+  let kept: ReturnType<typeof readKept> | undefined;
   let isSaved = false;
   const nextPage = async (cursor?: string): Promise<rpc.Api.GetEventsResponse> => {
     if (cursor !== undefined) {
@@ -182,7 +190,11 @@ export function createPoolEventReader(
   };
   return {
     read: async () => {
-      known ??= await readKept(server, file);
+      kept ??= readKept(server, file).catch((error: unknown) => {
+        kept = undefined;
+        throw error;
+      });
+      const known = await kept;
       const { history } = known;
       for (;;) {
         const page = await nextPage(known.cursor);
@@ -196,8 +208,8 @@ export function createPoolEventReader(
         known.cursor = cursor;
         isSaved &&= page.events.length === 0;
         if (isEnd) {
-          if (!isSaved) {
-            await file?.save({ history, cursor });
+          if (file && !isSaved) {
+            await file.save({ history, cursor }, page.oldestLedger);
             isSaved = true;
           }
           return history;

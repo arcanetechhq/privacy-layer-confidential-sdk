@@ -7,22 +7,21 @@ export type KeptHistory = { history: PoolHistory; cursor: string };
 
 export type HistoryFile = {
   load: () => Promise<KeptHistory | undefined>;
-  save: (kept: KeptHistory) => Promise<void>;
+  /** Keeps what the node itself still has, so that a new start knows the same with and without the file. */
+  save: (kept: KeptHistory, oldestLedger: number) => Promise<void>;
 };
 
-const DAY_MS = 86_400_000;
-/** Public nodes forget events after a week. What is older is in the accounts already. */
-const KEPT_MS = 8 * DAY_MS;
-
-function isKept(value: Partial<KeptHistory>): value is KeptHistory {
-  const { history, cursor } = value;
-  return (
-    typeof cursor === 'string' &&
-    Array.isArray(history?.operations) &&
-    Array.isArray(history.notes) &&
-    Array.isArray(history.exits)
+const areEntries = (list: unknown): boolean =>
+  Array.isArray(list) &&
+  list.every((entry: { ledger?: unknown } | undefined) =>
+    Number.isSafeInteger(entry?.ledger),
   );
-}
+
+const isKept = ({ history, cursor }: Partial<KeptHistory>): boolean =>
+  typeof cursor === 'string' &&
+  areEntries(history?.operations) &&
+  areEntries(history?.notes) &&
+  areEntries(history?.exits);
 
 /**
  * Keeps the published events of the pool between visits. They are the same for everybody, so they are not
@@ -30,28 +29,27 @@ function isKept(value: Partial<KeptHistory>): value is KeptHistory {
  */
 export function createHistoryFile(
   storage: SharedAccountStorage,
-  poolContract: string,
+  pool: { poolContract: string; networkPassphrase: string },
 ): HistoryFile {
-  const key = `pool-history-1-${poolContract}`;
+  const key = `pool-history-2-${pool.poolContract}-${pool.networkPassphrase}`;
   return {
     load: async () => {
       try {
-        const kept = core.fromMessage<Partial<KeptHistory>>(
-          (await storage.read(key)) ?? '{}',
-        );
+        const kept = core.fromMessage<KeptHistory>((await storage.read(key)) ?? '{}');
         return isKept(kept) ? kept : undefined;
       } catch {
         // A damaged file is read from the node again.
       }
     },
-    save: async ({ history, cursor }) => {
-      const since = Date.now() - KEPT_MS;
-      const isRecent = ({ receipt }: { receipt: { time: number } }) =>
-        receipt.time >= since;
-      const recent = {
-        operations: history.operations.filter((entry) => isRecent(entry)),
-        notes: history.notes.filter((entry) => isRecent(entry)),
-        exits: history.exits,
+    save: async ({ history, cursor }, oldestLedger) => {
+      // Some nodes do not tell it.
+      const first = Number(oldestLedger) || 0;
+      const isNew = ({ ledger }: { ledger: number }) => ledger >= first;
+      const { operations, notes, exits } = history;
+      const recent: PoolHistory = {
+        operations: operations.filter((entry) => isNew(entry)),
+        notes: notes.filter((entry) => isNew(entry)),
+        exits: exits.filter((entry) => isNew(entry)),
       };
       try {
         await storage.write(key, core.toMessage({ history: recent, cursor }));

@@ -12,8 +12,9 @@ const events = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, place) => from + place)
     .filter((ledger) => ledger % 7 === 0)
     .map((ledger) => ({
+      ledger,
       txHash: `tx-${ledger}`,
-      ledgerClosedAt: '2127-01-01T00:00:00Z',
+      ledgerClosedAt: '2027-01-01T00:00:00Z',
       topic: [
         nativeToScVal('audit', { type: 'symbol' }),
         nativeToScVal('output_note', { type: 'symbol' }),
@@ -32,10 +33,10 @@ const events = (from: number, to: number) =>
     }));
 
 /** A node that looks through ten ledgers at once and has one note in every ledger divisible by seven. */
-function nodeAt(clock: { latest: number }) {
+function nodeAt(clock: { latest: number }, oldestLedger = 1) {
   const asked: unknown[] = [];
   const server = {
-    getHealth: async () => ({ oldestLedger: 1 }),
+    getHealth: async () => ({ oldestLedger, latestLedger: clock.latest }),
     getTransaction: async () => ({
       status: 'SUCCESS',
       envelopeXdr: { type: 'envelopeTypeTxV0', v0: { tx: { operations: [] } } },
@@ -51,6 +52,7 @@ function nodeAt(clock: { latest: number }) {
         events: events(from, to),
         cursor: `${BigInt(to) << 32n}-0`,
         latestLedger: clock.latest,
+        oldestLedger,
       };
     },
   };
@@ -71,7 +73,7 @@ describe('pool events', () => {
     expect(new Set(second.notes.map(({ note }) => note.leaf)).size).toBe(7);
     expect(second.notes[0]!.note.ciphertext).toHaveLength(2);
     expect(second.notes[0]!.receipt).toEqual({
-      time: Date.UTC(2127, 0, 1),
+      time: Date.UTC(2027, 0, 1),
       txHash: 'tx-7',
     });
   });
@@ -86,10 +88,11 @@ describe('pool events', () => {
       },
     };
     const start = (oldest = 1) => {
-      const node = nodeAt(clock);
-      node.server.getHealth = async () =>
-        ({ oldestLedger: oldest, latestLedger: clock.latest }) as never;
-      const file = createHistoryFile(storage, POOL);
+      const node = nodeAt(clock, oldest);
+      const file = createHistoryFile(storage, {
+        poolContract: POOL,
+        networkPassphrase: 'test',
+      });
       return { ...node, read: createPoolEventReader(node.server, POOL, file).read };
     };
     const first = await start().read();
@@ -107,6 +110,8 @@ describe('pool events', () => {
     expect(after.notes.map(({ receipt }) => receipt.txHash).slice(6)).toEqual(
       [49, 63, 70, 77, 84].map((ledger) => `tx-${ledger}`),
     );
+    const fourth = await start(60).read();
+    expect(fourth.notes).toHaveLength(4);
     // A network that has started again, and a damaged file.
     clock.latest = 20;
     const again = await start().read();
@@ -124,8 +129,9 @@ describe('pool events', () => {
       ...(await getEvents(request)),
       events: [
         {
+          ledger: 3,
           txHash: 'exit',
-          ledgerClosedAt: '2127-01-01T00:00:00Z',
+          ledgerClosedAt: '2027-01-01T00:00:00Z',
           topic: [
             nativeToScVal('shared_withdrawn', { type: 'symbol' }),
             new Address(account).toScVal(),
@@ -140,7 +146,11 @@ describe('pool events', () => {
     const { exits, notes } = await createPoolEventReader(server, POOL).read();
     expect(notes).toEqual([]);
     expect(exits).toEqual([
-      { account, nullifier: BigInt(`0x${field(9).toString('hex')}`) },
+      {
+        account,
+        nullifier: BigInt(`0x${field(9).toString('hex')}`),
+        ledger: 3,
+      },
     ]);
   });
 
