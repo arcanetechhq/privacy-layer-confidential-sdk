@@ -1,18 +1,9 @@
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book } from './book.js';
+import { isGoodSignature } from './checked-signatures.js';
 import { itemsOf } from './intake.js';
 import { core, type PublicTeam } from './core.js';
 import type { RequestState } from './state.js';
-
-const checkedApprovals = new WeakMap<object, Map<bigint, boolean>>();
-
-function isGoodApproval(approval: sharedAccount.Signature, message: bigint): boolean {
-  const known = checkedApprovals.get(approval) ?? new Map<bigint, boolean>();
-  const good = known.get(message) ?? core.verifyFieldMessage(approval, message);
-  known.set(message, good);
-  checkedApprovals.set(approval, known);
-  return good;
-}
 
 /** Valid approvals of different members of the team in force. */
 export function goodApprovals(
@@ -28,7 +19,10 @@ export function goodApprovals(
   }
   const good = new Map<string, sharedAccount.Signature>();
   for (const approval of state.approvals) {
-    if (isGoodApproval(approval, message) && core.inTeam(now.team.pubs, approval.pub)) {
+    if (
+      isGoodSignature(approval, message) &&
+      core.inTeam(now.team.pubs, approval.pub)
+    ) {
       good.set(approval.pub.join(','), approval);
     }
   }

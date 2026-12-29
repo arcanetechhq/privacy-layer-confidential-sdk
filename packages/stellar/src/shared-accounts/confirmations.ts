@@ -1,12 +1,11 @@
 import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book, TeamEntry } from './book.js';
+import { checkOnce } from './checked-signatures.js';
 import { core } from './core.js';
 import type { ChangeMessage } from './messages.js';
 import type { RequestState } from './state.js';
 
 type PublicTeam = sharedAccount.PublicTeam;
-
-const checked = new WeakMap<object, Map<string, boolean>>();
 
 const byOf = (change: ChangeMessage) => {
   const by = change.request.newTeam?.by;
@@ -49,13 +48,12 @@ export function goodConfirmations(
   const request = openChange(book, message);
   const teams = teamsBefore(book, state, now);
   const isGood = (given: sharedAccount.Confirmation, team: PublicTeam): boolean => {
-    const known = checked.get(given) ?? new Map<string, boolean>();
-    const key = `${request.id},${team.hash},${request.newTeam && 'epochSecret' in request.newTeam}`;
-    const good =
-      known.get(key) ?? core.isConfirmation(book.account, request, team, given);
-    known.set(key, good);
-    checked.set(given, known);
-    return good;
+    const { id, newTeam, record } = request;
+    const isOpen = newTeam !== undefined && 'epochSecret' in newTeam;
+    const subject = [id, record, newTeam?.hash, team.hash, isOpen].join(',');
+    return checkOnce(given, subject, () =>
+      core.isConfirmation(book.account, request, team, given),
+    );
   };
   // Whoever leaves cannot compute the record. They believe the one most members confirmed, as the core does.
   const byRecord = new Map<bigint, Map<string, sharedAccount.Confirmation>>();

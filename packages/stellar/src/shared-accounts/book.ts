@@ -26,6 +26,8 @@ export type Item = {
   signed?: Signed;
   /** Known before the exchange has shown it: `unsent` waits until the exchange takes it, `told` was sent or came as a file. */
   ahead?: 'unsent' | 'refused' | 'told';
+  /** What this device has found out about the approval or the confirmation in the message. */
+  checked?: (readonly [string, boolean])[];
 };
 /** Somebody to be told about a team, and the exchange has not taken the invitation yet. */
 export type Invite = { team: bigint; to: Pair };

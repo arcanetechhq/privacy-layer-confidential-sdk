@@ -1,5 +1,6 @@
 import { Buffer } from 'buffer';
 import { readBook, type Book, type Runtime } from './book.js';
+import { recallAnswers, withAnswers } from './checked-signatures.js';
 import { core, fieldBytes } from './core.js';
 import { createCipher, deriveKey, sha256, type Cipher } from './secrets.js';
 
@@ -27,7 +28,11 @@ async function readStore(cipher: Cipher, sealed: string): Promise<Store> {
     books: string[];
     invitations: number;
   }>(text);
-  return { books: books.map((book) => readBook(book)), invitations };
+  const opened = books.map((book) => readBook(book));
+  for (const book of opened) {
+    recallAnswers(book);
+  }
+  return { books: opened, invitations };
 }
 
 /** One encrypted text for each wallet and pool. Its name does not show whose it is. */
@@ -45,7 +50,7 @@ export async function openStoreFile(runtime: Runtime): Promise<StoreFile> {
     },
     save: async ({ books, invitations }) => {
       const text = core.toMessage({
-        books: books.map((book) => core.toMessage(book)),
+        books: books.map((book) => core.toMessage(withAnswers(book))),
         invitations,
       });
       const sealed = await cipher.seal(text);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
-import { createRuntime, type Book } from '../../src/shared-accounts/book.js';
+import { createRuntime, type Book, type Item } from '../../src/shared-accounts/book.js';
 import { core } from '../../src/shared-accounts/core.js';
 import { scanBook } from '../../src/shared-accounts/scan.js';
 import { post } from '../../src/shared-accounts/channels.js';
@@ -168,6 +168,16 @@ const repeat = async (
   }
 };
 
+/** A changed application says that its member has approved, with a signature that is not for this request. */
+const repeatApproval = async (requestId: string) => {
+  const { runtime, book } = await bookOf(1);
+  const { message } = readState(runtime, book).requests.get(BigInt(`0x${requestId}`))!;
+  const other = { ...message.request, id: 1n };
+  const signature = core.approvePayment(book.account, other, runtime.secret);
+  const request = message.request.id;
+  await post(runtime, book, book.teams[0]!, { kind: 'approval', request, signature });
+};
+
 describe('a request belongs to its author', { timeout: PATIENCE }, () => {
   it('also when a member repeats it to cancel it', async () => {
     const [ann, bob, eve] = apps;
@@ -329,4 +339,26 @@ it('reads only sound former teams from an invitation', () => {
   ];
   expect(readableHistory(broken)).toEqual([]);
   expect(readableHistory('nothing')).toEqual([]);
+});
+
+const isBad = ({ checked }: Item) => checked?.every(([, isGood]) => !isGood);
+
+it('keeps what was found out about signatures', { timeout: PATIENCE }, async () => {
+  const [ann, bob] = apps;
+  const paid = await pay(ann!);
+  await bob!.approve(id, paid);
+  await replace([0, 1]);
+  await repeatApproval(paid);
+  const { requests } = await view(ann!);
+  const { book } = await bookOf(0);
+  const answers = book.items.flatMap(({ message, checked }) =>
+    message.kind === 'approval' || message.kind === 'confirmation'
+      ? [{ kind: message.kind, checked }]
+      : [],
+  );
+  expect(answers.map(({ kind }) => kind)).toContain('confirmation');
+  expect(answers.every(({ checked }) => checked?.length)).toBe(true);
+  expect(book.items.filter((item) => isBad(item))).toHaveLength(1);
+  const restarted = await people[0]!.start();
+  await expect(restarted.sync()).resolves.toMatchObject([{ requests }]);
 });
