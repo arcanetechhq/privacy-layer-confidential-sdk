@@ -80,7 +80,7 @@ describe('the wallet of a member', { timeout: PATIENCE }, () => {
     expect(bob.shown).toHaveLength(1);
   });
 
-  it('shows a public withdrawal and an unknown token as they are', async () => {
+  it('shows a withdrawal and an unknown token as they are', async () => {
     network.pay(address, 70n, { asset: EURC });
     const recipient = Keypair.random().publicKey();
     await annApp.pay(
@@ -89,7 +89,7 @@ describe('the wallet of a member', { timeout: PATIENCE }, () => {
     );
     expect(lastText(ann)).toEqual(
       expect.arrayContaining([
-        'Action: Approve a public withdrawal',
+        'Action: Approve a withdrawal',
         'Amount: 70 smallest units',
         `Asset: ${EURC}`,
         `Recipient: ${recipient}`,

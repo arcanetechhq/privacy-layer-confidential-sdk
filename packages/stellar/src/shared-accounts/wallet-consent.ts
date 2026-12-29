@@ -47,7 +47,7 @@ function paymentLines(
   }
   const isPublic = message.request.withdrawal.value > 0n;
   return [
-    `Action: ${action} ${isPublic ? 'a public withdrawal' : 'a private payment'}`,
+    `Action: ${action} ${isPublic ? 'a withdrawal' : 'a private payment'}`,
     `Amount: ${amountText(runtime, asset, amount)}`,
     `Fee: ${amountText(runtime, asset, fee)}`,
     `Asset: ${asset}`,
