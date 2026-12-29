@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+### Patch Changes
+
+- 50a61af: Seal spend evidence version 2 with note secrets and resolved padding openings so Storage can bind claimed note values.
+
 ## 0.10.0
 
 ### Minor Changes
