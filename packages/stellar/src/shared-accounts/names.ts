@@ -6,28 +6,33 @@ export type People = (readonly [address: string, name: string])[];
 
 const MOST_CHARACTERS = 60;
 /** A name must not look like the address of somebody else, whole or shortened. */
-const LIKE_ADDRESS = /[a-z2-7]{24}|^[gmc][a-z2-7]{3,}\s*(?:\.{2,}|…)/iu;
+const LONG_KEY = /[a-z2-7]{24}/iu;
+const SHORT_KEY = /\b[gmc][a-z2-7]{3,}\s*(?:⋯|(?:\.\s*){2,})/iu;
 const INVISIBLE = /\p{C}/u;
 
+const plainForm = (name: string) => name.normalize('NFKC').trim();
+
 const isName = (name: string): boolean =>
-  name.trim() !== '' &&
+  name !== '' &&
   name.length <= MOST_CHARACTERS &&
   !INVISIBLE.test(name) &&
-  !LIKE_ADDRESS.test(name);
+  !LONG_KEY.test(plainForm(name)) &&
+  !SHORT_KEY.test(plainForm(name));
 
 export function readPeople(value: unknown): People {
   const pairs: unknown[] = Array.isArray(value) ? value : [];
   return pairs.flatMap((pair) => {
     const [address, name] = Array.isArray(pair) ? (pair as unknown[]) : [];
+    const text = plainText(name).trim();
     return typeof address === 'string' &&
       StrKey.isValidEd25519PublicKey(address) &&
-      isName(plainText(name))
-      ? [[address, plainText(name)] as const]
+      isName(text)
+      ? [[address, text] as const]
       : [];
   });
 }
 
-const sameName = (name: string) => name.normalize('NFKC').trim().toLowerCase();
+const sameName = (name: string) => plainForm(name).toLowerCase();
 
 /** The first name stays and belongs to one person, so nobody can later pass for another member. */
 export function peopleOf(book: Book): People {

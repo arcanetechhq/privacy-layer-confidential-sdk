@@ -54,6 +54,11 @@ const payment = (over = {}): Promise<PaymentMessage> =>
     expiresAt: soon(),
     ...over,
   });
+const shownAt = async (at: unknown) => {
+  await say({ ...(await payment()), at } as PaymentMessage);
+  const { requests } = await look();
+  return requests;
+};
 const refused = async (message: PaymentMessage | ChangeMessage) => {
   const key = fieldHex(message.request.id);
   await expect(good.confirm(id, key)).rejects.toThrow();
@@ -104,6 +109,17 @@ describe('a request of a changed application', { timeout: PATIENCE }, () => {
     await say(buildMerge(Date, text, soon()));
     const { requests } = await look();
     expect(requests).toEqual([]);
+  });
+
+  it('cannot show an impossible time', async () => {
+    for (const at of [0n, BigInt(soon()) * 2n]) {
+      const all = await shownAt(at);
+      expect(all.at(-1)).toMatchObject({ status: 'open' });
+      expect(all.at(-1)).not.toHaveProperty('createdAt');
+    }
+    const requests = await shownAt(BigInt(Date.now() + 60_000));
+    expect(requests.at(-1)!.createdAt).toBeLessThanOrEqual(Date.now());
+    expect(await shownAt('yesterday')).toHaveLength(3);
   });
 
   it('gets no signature for a text other than the one the person saw', async () => {
