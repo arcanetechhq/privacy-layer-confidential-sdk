@@ -13,7 +13,7 @@ const DOM_COMMITMENT_V4 = 1_346_582_068n;
 const CHUNK_LIMBS = 12;
 const UTF8_CHUNK_BYTES = 31;
 const EVIDENCE_SLOT = 64;
-const EVIDENCE_VERSION = 1;
+const EVIDENCE_VERSION = 2;
 
 type RealNote = Exclude<DepositSlot, 'dummy'>;
 
@@ -34,6 +34,7 @@ export type OutputEvidenceNote = {
   index: number;
   link0: bigint;
   ownerMode: bigint;
+  secret: bigint;
 };
 
 let poseidonPromise: Promise<Awaited<ReturnType<typeof buildPoseidon>>> | undefined;
@@ -57,10 +58,11 @@ export function ownerModeFromEscrowNonce(escrowNonce: string | undefined): bigin
   return escrowNonce === undefined || escrowNonce === '0' ? 0n : 1n;
 }
 
-async function link0(slot: RealNote): Promise<bigint> {
-  const secret = BigInt(
-    await secretFromDepositEphemeralScalarDecimal(slot.ephemeralKeyScalar),
-  );
+async function noteSecret(slot: RealNote): Promise<bigint> {
+  return BigInt(await secretFromDepositEphemeralScalarDecimal(slot.ephemeralKeyScalar));
+}
+
+async function link0(slot: RealNote, secret: bigint): Promise<bigint> {
   const hasher = await poseidon();
   const hash = hasher([
     hasher.F.e(DOM_COMMITMENT_V4),
@@ -75,11 +77,15 @@ export async function outputEvidenceNotes(
 ): Promise<OutputEvidenceNote[]> {
   const notes: OutputEvidenceNote[] = [];
   for (const [index, slot] of slots.entries()) {
-    if (slot === 'dummy' || slot.value === '0') continue;
+    if (slot === 'dummy') {
+      throw new Error('Spend evidence requires resolved output openings.');
+    }
+    const secret = await noteSecret(slot);
     notes.push({
       index,
-      link0: await link0(slot),
+      link0: await link0(slot, secret),
       ownerMode: ownerModeFromEscrowNonce(slot.escrowNonce),
+      secret,
     });
   }
   return notes;
@@ -101,7 +107,12 @@ export function evidenceHeaderLimbs(input: {
     ...packUtf8(input.network),
     ...packUtf8(input.poolAddress),
     BigInt(input.notes.length),
-    ...input.notes.flatMap((note) => [BigInt(note.index), note.link0, note.ownerMode]),
+    ...input.notes.flatMap((note) => [
+      BigInt(note.index),
+      note.link0,
+      note.ownerMode,
+      note.secret,
+    ]),
   ];
 }
 

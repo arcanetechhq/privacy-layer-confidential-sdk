@@ -22,6 +22,7 @@ type SpendInputOpening = {
   link0: bigint;
   ownerMode: bigint;
   nullifier: bigint;
+  secret: bigint;
   siblings: readonly bigint[];
 };
 
@@ -103,6 +104,7 @@ function inputTrailer(inputs: readonly SpendInputOpening[]): bigint[] | undefine
       note.link0,
       note.ownerMode,
       note.nullifier,
+      note.secret,
       BigInt(PATH_DEPTH),
       ...note.siblings,
     );
@@ -177,6 +179,7 @@ async function openingsFromWithdraws(
       link0: await link0FromSpend(note),
       ownerMode: ownerModeFromEscrowNonce(note.escrowNonce),
       nullifier: BigInt(note.nullifier),
+      secret: BigInt(note.secret),
       siblings: note.stateSiblings.map(BigInt),
     });
   }

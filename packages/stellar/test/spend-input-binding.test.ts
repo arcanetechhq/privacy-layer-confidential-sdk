@@ -67,13 +67,14 @@ function padChunk(plaintext: bigint[]): bigint[] {
 }
 
 async function independentEvidence(input: {
-  outputs: Array<{ index: number; link0: bigint; ownerMode: bigint }>;
+  outputs: Array<{ index: number; link0: bigint; ownerMode: bigint; secret: bigint }>;
   inputs: Array<{
     index: number;
     leafIndex: number;
     link0: bigint;
     ownerMode: bigint;
     nullifier: bigint;
+    secret: bigint;
     siblings: readonly bigint[];
   }>;
   root: bigint;
@@ -81,7 +82,7 @@ async function independentEvidence(input: {
   nonce: bigint;
 }): Promise<string> {
   const limbs = [
-    1n,
+    2n,
     input.nonce,
     BigInt(input.outputCount),
     input.root,
@@ -92,6 +93,7 @@ async function independentEvidence(input: {
       BigInt(note.index),
       note.link0,
       note.ownerMode,
+      note.secret,
     ]),
     BigInt(input.inputs.length),
     ...input.inputs.flatMap((note) => [
@@ -100,11 +102,11 @@ async function independentEvidence(input: {
       note.link0,
       note.ownerMode,
       note.nullifier,
+      note.secret,
       BigInt(PATH_DEPTH),
       ...note.siblings,
     ]),
   ];
-  expect(limbs).not.toContain(BigInt(NOTE_SECRET));
   expect(limbs).not.toContain(BigInt(SPEND_SCALAR));
   expect(limbs).not.toContain(BigInt(NULLIFIER_KEY));
   return sealLimbs(limbs);
@@ -136,7 +138,7 @@ async function sealLimbs(limbs: bigint[]): Promise<string> {
   const chunkCount = Buffer.alloc(2);
   chunkCount.writeUInt16BE(chunks.length);
   return Buffer.concat([
-    Buffer.from([1]),
+    Buffer.from([2]),
     frDecimalToPaddedBytes32(BigInt(`0x${EVIDENCE_PUBLIC_KEY[0]}`).toString()),
     frDecimalToPaddedBytes32(BigInt(`0x${EVIDENCE_PUBLIC_KEY[1]}`).toString()),
     chunkCount,
@@ -171,6 +173,18 @@ function outputSlot(escrowNonce = '0'): Exclude<DepositSlot, 'dummy'> {
   };
 }
 
+function paddingSlot(): Exclude<DepositSlot, 'dummy'> {
+  return {
+    value: '0',
+    nullifier: '5',
+    ephemeralKeyScalar: '8',
+    asset: ['0', '0'],
+    applicationId: '0',
+    recipientPublicKeys: ['1', '2'],
+    escrowNonce: '0',
+  };
+}
+
 const fixedEphemeral = {
   scalarDecimal: EVIDENCE_SCALAR,
   publicKeyHex: EVIDENCE_PUBLIC_KEY,
@@ -180,6 +194,8 @@ const fixedEphemeral = {
 describe('transfer and withdrawal spend evidence', () => {
   it('seals link0, the creator nullifier, and the path for a 2x2 withdrawal', async () => {
     const link0 = await poseidon3(DOM_COMMITMENT_V4, LINK_VALUE, BigInt(NOTE_SECRET));
+    const paddingSecret = BigInt(await secretFromDepositEphemeralScalarDecimal('8'));
+    const paddingLink0 = await poseidon3(DOM_COMMITMENT_V4, 0n, paddingSecret);
     const path = siblings(2n);
     const sealed = await spendEvidenceForWithdraw({
       sdk: bindingSdk(),
@@ -189,7 +205,7 @@ describe('transfer and withdrawal spend evidence', () => {
       zkConfigNonce: 3n,
       outputCount: 2,
       stateRootDecimal: '1',
-      slots: ['dummy', 'dummy'],
+      slots: [paddingSlot(), paddingSlot()],
       withdraws: [
         {
           value: LINK_VALUE.toString(),
@@ -205,7 +221,10 @@ describe('transfer and withdrawal spend evidence', () => {
     });
     expect(sealed).toEqual({
       spendBindingEvidenceHex: await independentEvidence({
-        outputs: [],
+        outputs: [
+          { index: 0, link0: paddingLink0, ownerMode: 0n, secret: paddingSecret },
+          { index: 1, link0: paddingLink0, ownerMode: 0n, secret: paddingSecret },
+        ],
         inputs: [
           {
             index: 0,
@@ -213,6 +232,7 @@ describe('transfer and withdrawal spend evidence', () => {
             link0,
             ownerMode: 0n,
             nullifier: CREATOR_NULLIFIER,
+            secret: BigInt(NOTE_SECRET),
             siblings: path,
           },
         ],
@@ -235,7 +255,14 @@ describe('transfer and withdrawal spend evidence', () => {
       zkConfigNonce: 7n,
       outputCount: 6,
       stateRootDecimal: '1',
-      slots: ['dummy', 'dummy', 'dummy', 'dummy', outputSlot('4'), 'dummy'],
+      slots: [
+        paddingSlot(),
+        paddingSlot(),
+        paddingSlot(),
+        paddingSlot(),
+        outputSlot('4'),
+        paddingSlot(),
+      ],
       withdraws: [
         'dummy',
         'dummy',
@@ -255,9 +282,17 @@ describe('transfer and withdrawal spend evidence', () => {
     });
     const outputSecret = BigInt(await secretFromDepositEphemeralScalarDecimal('8'));
     const outputLink0 = await poseidon3(DOM_COMMITMENT_V4, LINK_VALUE, outputSecret);
+    const paddingLink0 = await poseidon3(DOM_COMMITMENT_V4, 0n, outputSecret);
     expect(sealed.spendBindingEvidenceHex).toBe(
       await independentEvidence({
-        outputs: [{ index: 4, link0: outputLink0, ownerMode: 1n }],
+        outputs: [
+          { index: 0, link0: paddingLink0, ownerMode: 0n, secret: outputSecret },
+          { index: 1, link0: paddingLink0, ownerMode: 0n, secret: outputSecret },
+          { index: 2, link0: paddingLink0, ownerMode: 0n, secret: outputSecret },
+          { index: 3, link0: paddingLink0, ownerMode: 0n, secret: outputSecret },
+          { index: 4, link0: outputLink0, ownerMode: 1n, secret: outputSecret },
+          { index: 5, link0: paddingLink0, ownerMode: 0n, secret: outputSecret },
+        ],
         inputs: [
           {
             index: 4,
@@ -265,6 +300,7 @@ describe('transfer and withdrawal spend evidence', () => {
             link0,
             ownerMode: 1n,
             nullifier: CREATOR_NULLIFIER,
+            secret: BigInt(NOTE_SECRET),
             siblings: path,
           },
         ],
