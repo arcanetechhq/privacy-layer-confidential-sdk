@@ -111,7 +111,7 @@ describe('a member who comes back', { timeout: PATIENCE }, () => {
       await replace([0, 1, 2, 3], [eve!, dan!]);
       await ann!.sync();
       expect(await request(eve!, stopped)).toMatchObject({
-        status: 'outdated',
+        status: kind === 'cancel' ? 'cancelled' : 'outdated',
         canApprove: false,
       });
       await expect(eve!.approve(id, stopped)).rejects.toMatchObject(refused);
