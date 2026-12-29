@@ -1,3 +1,4 @@
+import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createRuntime,
@@ -5,11 +6,13 @@ import {
   type Runtime,
 } from '../../src/shared-accounts/book.js';
 import { post } from '../../src/shared-accounts/channels.js';
-import { core } from '../../src/shared-accounts/core.js';
+import { core, type SharedRequest } from '../../src/shared-accounts/core.js';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
 import { openStoreFile } from '../../src/shared-accounts/store.js';
 import { Network, USDC } from './network.js';
 import { Person, soon } from './person.js';
+
+type Confirmation = sharedAccount.Confirmation;
 
 const PATIENCE = 180_000;
 const MINUTE = 60_000;
@@ -29,6 +32,23 @@ const request = async (app: SharedAccountsService, requestId: string) => {
 };
 const say = (message: Parameters<typeof post>[3]) =>
   post(evil.runtime, evil.book, evil.book.teams[0]!, message);
+const evilNow = async () => {
+  const file = await openStoreFile(evil.runtime);
+  const store = await file.load();
+  return { book: store.books[0]! };
+};
+/** Signed by Eve as it should be, but for a record that is not the next one. */
+function falseConfirmation(book: Book, request: SharedRequest): Confirmation {
+  const leaf = 5n;
+  const approval = core.approvalMessage(book.account, request, book.teams[0]!.team);
+  const rest = [...book.account.pool, leaf, ...request.newTeam!.by!];
+  let [bound] = rest as [bigint];
+  for (const next of rest.slice(1)) {
+    bound = core.poseidon(bound, next);
+  }
+  const message = core.poseidon(0x50_53_41_4bn, approval, bound);
+  return { leaf, ...core.signFieldMessage(evil.runtime.secret, message) };
+}
 const keyOf = (requestId: string) => BigInt(`0x${requestId}`);
 const feedLengths = () => [...network.feeds.values()].map((feed) => feed.length);
 const pay = () =>
@@ -131,9 +151,32 @@ describe('a member who says false things', { timeout: PATIENCE }, () => {
     for (const requestId of [cancelled, declined]) {
       await say({ kind: 'decline', request: keyOf(requestId), at: 1n });
       await say({ kind: 'decline', request: keyOf(requestId) });
+      await say({ kind: 'decline', request: keyOf(requestId), at: BigInt(Date.now()) });
       const { closedAt } = await request(ann!, requestId);
       expect(closedAt).toBeGreaterThanOrEqual(start);
     }
+  });
+
+  it('cannot hide the confirmation of a member behind a false one', async () => {
+    const [ann, bob, , dan] = apps;
+    const requestId = await change([0, 2, 3]);
+    await apps[2]!.sync();
+    const { book } = await evilNow();
+    const found = book.items.flatMap(({ message }) =>
+      message.kind === 'change' ? [message.request] : [],
+    );
+    await say({
+      kind: 'confirmation',
+      request: keyOf(requestId),
+      confirmation: falseConfirmation(book, found[0]!),
+    });
+    await apps[2]!.confirm(id, requestId);
+    await dan!.sync();
+    await dan!.confirm(id, requestId);
+    await ann!.sync();
+    await bob!.approve(id, requestId);
+    const { approvedBy } = await request(bob!, requestId);
+    expect(approvedBy).toHaveLength(2);
   });
 
   it('cannot give a member the name of another one', async () => {
@@ -142,6 +185,9 @@ describe('a member who says false things', { timeout: PATIENCE }, () => {
     await say({ kind: 'people', people: [[bob, 'Eve']] });
     await say({ kind: 'people', people: [[eve, `${bob} (treasurer)`]] });
     await say({ kind: 'people', people: [[eve, 'E'.repeat(50_000)]] });
+    for (const name of ['BOB', 'B\u200Bob', `${bob.slice(0, 6)}...${bob.slice(-4)}`]) {
+      await say({ kind: 'people', people: [[eve, name]] });
+    }
     const [view] = await apps[0]!.sync();
     expect(view!.names).toEqual({ [bob]: 'Bob' });
   });

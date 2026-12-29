@@ -114,12 +114,15 @@ function whoInvited(book: Book, state: AccountState): string | undefined {
   if (!first) {
     return undefined;
   }
-  // Somebody could repeat the message of another member, but not the signature inside it.
+  // Somebody could repeat the message of another member or name another one in their own.
   const by =
     first.message.kind === 'join'
       ? first.message.change.request.newTeam?.by
       : undefined;
-  const who = by ?? first.from;
+  const who = first.from;
+  if (by && !samePoint(by, who)) {
+    return undefined;
+  }
   for (const entry of [known, state.now, ...book.teams]) {
     const place = entry?.team.pubs.findIndex((pub) => samePoint(pub, who)) ?? -1;
     if (entry && place !== -1) {

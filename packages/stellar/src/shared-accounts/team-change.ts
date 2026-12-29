@@ -222,6 +222,10 @@ export async function confirmChange(
       'Only members of the next team confirm it.',
     );
   }
+  // The wallets of the request are compared with the registry, so the invitation must name the same.
+  if (next.members.join(',') !== input.change.members.join(',')) {
+    throw new SharedAccountError('bad_team', 'The invitation names other wallets.');
+  }
   const confirmation = core.confirmTeam(
     book.account,
     fullChange(book, input.request, input.change),

@@ -36,7 +36,7 @@ function teamsBefore(
   return all.filter((entry) => entry !== undefined);
 }
 
-/** One valid confirmation of each member of the next team. Anybody in a channel can write anything there. */
+/** At most one confirmation of each member of the next team, all valid and all of one record. Anybody in a channel can write anything there. */
 export function goodConfirmations(
   book: Book,
   state: RequestState,
@@ -57,12 +57,16 @@ export function goodConfirmations(
     checked.set(given, known);
     return good;
   };
-  const good = new Map<string, sharedAccount.Confirmation>();
+  // Whoever leaves cannot compute the record. They believe the one most members confirmed, as the core does.
+  const byRecord = new Map<bigint, Map<string, sharedAccount.Confirmation>>();
   for (const given of confirmations) {
     const who = given.pub.join(',');
-    if (!good.has(who) && teams.some((team) => isGood(given, team))) {
-      good.set(who, given);
+    const same =
+      byRecord.get(given.leaf) ?? new Map<string, sharedAccount.Confirmation>();
+    if (!same.has(who) && teams.some((team) => isGood(given, team))) {
+      byRecord.set(given.leaf, same.set(who, given));
     }
   }
-  return [...good.values()];
+  const [most] = [...byRecord.values()].toSorted((a, b) => b.size - a.size);
+  return [...(most?.values() ?? [])];
 }

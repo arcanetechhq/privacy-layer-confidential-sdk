@@ -87,7 +87,7 @@ function tellFailure(error: unknown): void {
   tell(String(hasMessage ? error.message : error), 'error');
 }
 
-/** A button that shows its failure and cannot be pressed twice. */
+/** A button that shows its failure. Nothing else can be pressed while it works. */
 export function action(
   label: string,
   run: () => Promise<void> | void,
@@ -95,13 +95,19 @@ export function action(
 ): HTMLButtonElement {
   const button = element('button', { type: 'button', className }, label);
   button.addEventListener('click', () => {
-    button.disabled = true;
+    const others = [...document.querySelectorAll<HTMLButtonElement>('main button')];
+    const paused = others.filter(({ disabled }) => !disabled);
+    for (const other of paused) {
+      other.disabled = true;
+    }
     tell('Working…', 'busy');
     Promise.resolve()
       .then(run)
       .catch(tellFailure)
       .finally(() => {
-        button.disabled = false;
+        for (const other of paused) {
+          other.disabled = false;
+        }
       });
   });
   return button;

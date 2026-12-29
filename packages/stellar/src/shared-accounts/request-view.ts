@@ -84,10 +84,20 @@ const outdatedBy = (book: Book, record: bigint | undefined) =>
 const notLater = ({ now }: Runtime, time: number | undefined) =>
   time === undefined ? undefined : Math.min(time, now());
 
-/** The last of the first refusals in the team in force. A member can lie only about their own. */
-function declinedAt({ declinedAt: said, team }: RequestState): number | undefined {
-  const times = (team?.team.pubs ?? []).flatMap((pub) => said.get(pub.join(',')) ?? []);
-  return times.length > 0 ? Math.max(...times) : undefined;
+/** The refusal after which too few were left to approve. Later ones change nothing. */
+function declinedAt({
+  declinedAt: said,
+  team,
+  approvals,
+}: RequestState): number | undefined {
+  if (!team) {
+    return undefined;
+  }
+  const { pubs, threshold } = team.team;
+  const signers = new Set(approvals.map(({ pub }) => pub.join(',')));
+  const members = new Set(pubs.map((pub) => pub.join(',')));
+  const times = [...said].filter(([who]) => members.has(who) && !signers.has(who));
+  return times[pubs.length - Number(threshold)]?.[1];
 }
 
 function closedAt(
