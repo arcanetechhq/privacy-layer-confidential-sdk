@@ -16,7 +16,7 @@ import {
 import type { PoolSnapshot } from './ports.js';
 import { takeReceipts } from './receipts.js';
 import { passConfirmations, report } from './reporting.js';
-import { recordNullifier, recordSpenders, scanBook } from './scan.js';
+import { recordNullifier, recordSpenders, scanBook, scanOperations } from './scan.js';
 import { readState, type AccountState } from './state.js';
 
 const NULLIFIERS = 4;
@@ -35,7 +35,7 @@ function takePoolOperations(
     if (operation.at < book.seen.operations) {
       continue;
     }
-    const [record] = scanBook(runtime, book, [operation]).records;
+    const [record] = scanOperations(runtime, book, [operation]).records;
     if (record) {
       spenders.set(core.recordOf(book.account, record), record.policy.hash);
     }

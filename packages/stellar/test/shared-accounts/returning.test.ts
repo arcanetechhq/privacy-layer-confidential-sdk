@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { SharedAccountsService } from '../../src/shared-accounts/service.js';
 import { createRuntime, type Book, type Item } from '../../src/shared-accounts/book.js';
 import { core } from '../../src/shared-accounts/core.js';
-import { scanBook } from '../../src/shared-accounts/scan.js';
+import { scanBook, scanOperations } from '../../src/shared-accounts/scan.js';
 import { post } from '../../src/shared-accounts/channels.js';
 import { readState } from '../../src/shared-accounts/state.js';
 import { openStoreFile } from '../../src/shared-accounts/store.js';
@@ -361,4 +361,19 @@ it('keeps what was found out about signatures', { timeout: PATIENCE }, async () 
   expect(book.items.filter((item) => isBad(item))).toHaveLength(1);
   const restarted = await people[0]!.start();
   await expect(restarted.sync()).resolves.toMatchObject([{ requests }]);
+});
+
+it('does not read the same operations twice', { timeout: PATIENCE }, async () => {
+  const { runtime, book } = await bookOf(0);
+  const first = scanBook(runtime, book);
+  expect(scanBook(runtime, book)).toBe(first);
+  await replace([0, 1]);
+  await view(apps[0]!);
+  const { book: later } = await bookOf(0);
+  book.teams.push(...later.teams.slice(book.teams.length));
+  const known = scanBook(runtime, book);
+  book.operations.push(...later.operations);
+  const { record } = scanBook(runtime, book);
+  expect(record).not.toEqual(known.record);
+  expect(record).toEqual(scanOperations(runtime, book, later.operations).record);
 });

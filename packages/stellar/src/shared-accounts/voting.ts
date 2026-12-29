@@ -2,8 +2,19 @@ import type { sharedAccount } from '@arcanetech/stellar-privacy-pool-zk-sdk';
 import type { Book } from './book.js';
 import { isGoodSignature } from './checked-signatures.js';
 import { itemsOf } from './intake.js';
-import { core, type PublicTeam } from './core.js';
+import { core, type PublicTeam, type SharedRequest } from './core.js';
 import type { RequestState } from './state.js';
+
+const messages = new WeakMap<SharedRequest, Map<bigint, bigint>>();
+
+/** What an approval of this request signs while this team is in force. */
+function messageFor(book: Book, request: SharedRequest, team: PublicTeam): bigint {
+  const known = messages.get(request) ?? new Map<bigint, bigint>();
+  const message =
+    known.get(team.hash) ?? core.approvalMessage(book.account, request, team);
+  messages.set(request, known.set(team.hash, message));
+  return message;
+}
 
 /** Valid approvals of different members of the team in force. */
 export function goodApprovals(
@@ -13,7 +24,7 @@ export function goodApprovals(
 ): sharedAccount.Signature[] {
   let message: bigint;
   try {
-    message = core.approvalMessage(book.account, state.message.request, now.team);
+    message = messageFor(book, state.message.request, now.team);
   } catch {
     return [];
   }

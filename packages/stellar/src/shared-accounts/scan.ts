@@ -15,10 +15,11 @@ function knownAssets(runtime: Runtime, book: Book): Pair[] {
   return [...assets.values()];
 }
 
-export const scanBook = (
+/** Reads operations with the secrets of the teams of this book. */
+export const scanOperations = (
   runtime: Runtime,
   book: Book,
-  operations = book.operations,
+  operations: readonly PublishedOperation[],
 ): sharedAccount.ScanResult =>
   core.scan(
     book.account,
@@ -30,6 +31,22 @@ export const scanBook = (
       spent: book.spent,
     },
   );
+
+const lastScans = new WeakMap<Book, { of: string; result: sharedAccount.ScanResult }>();
+
+/** The same is asked many times in a row and takes long. These lists only grow, so their lengths tell of every change. */
+export function scanBook(runtime: Runtime, book: Book): sharedAccount.ScanResult {
+  const { teams, operations, handed, spent, incoming } = book;
+  const lists = [teams, operations, handed, spent, incoming, runtime.assets];
+  const of = lists.map(({ length }) => length).join(',');
+  const last = lastScans.get(book);
+  if (last?.of === of) {
+    return last.result;
+  }
+  const result = scanOperations(runtime, book, operations);
+  lastScans.set(book, { of, result });
+  return result;
+}
 
 export const recordNullifier = ({ signals }: PublishedOperation): bigint =>
   signals[RECORD_NULLIFIER] ?? 0n;
