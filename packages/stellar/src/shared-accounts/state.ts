@@ -3,7 +3,6 @@ import type { Book, Item, Runtime, TeamEntry } from './book.js';
 import { isClosed } from './closing.js';
 import {
   core,
-  samePoint,
   type FormerTeam,
   type Pair,
   type PublicTeam,
@@ -13,7 +12,7 @@ import {
 } from './core.js';
 import { requestId, type ChangeMessage, type PaymentMessage } from './messages.js';
 import { recordNullifier, recordSpenders, scanBook } from './scan.js';
-import { formerTeams, pastTeams } from './former-teams.js';
+import { formerTeams, pastTeams, teamsSinceReturn } from './former-teams.js';
 import { goodConfirmations } from './confirmations.js';
 import { isMoment } from './sending.js';
 import { canBeApproved, goodApprovals, wasDeclined } from './voting.js';
@@ -32,6 +31,8 @@ export type RequestStatus =
 export type RequestState = {
   message: PaymentMessage | ChangeMessage;
   author: Pair;
+  /** Everybody who brought it to one of the teams. For a newcomer the first of them need not be the author. */
+  tellers: Pair[];
   /** Teams in whose channel the request already is. */
   teams: Set<bigint>;
   status: RequestStatus;
@@ -75,11 +76,13 @@ function collectRequests(book: Book): Map<bigint, RequestState> {
     const known = requests.get(message.request.id);
     if (known) {
       known.teams.add(team);
+      known.tellers.push(from);
       continue;
     }
     requests.set(message.request.id, {
       message,
       author: from,
+      tellers: [from],
       teams: new Set([team]),
       status: message.request.id === requestId(message) ? 'open' : 'invalid',
       team: undefined,
@@ -125,7 +128,7 @@ function addSending(state: RequestState, from: Pair, moment: bigint): void {
 function addAnswer(state: RequestState, { message, from }: Item): void {
   switch (message.kind) {
     case 'cancel': {
-      if (samePoint(from, state.author)) {
+      if (core.inTeam(state.tellers, from)) {
         cancel(state, message.at);
       }
       break;
@@ -174,7 +177,15 @@ function statusOf(
   runtime: Runtime,
   book: Book,
   request: RequestState,
-  { record, past }: { record: AccountState['record']; past: readonly PublicTeam[] },
+  {
+    record,
+    past,
+    since,
+  }: {
+    record: AccountState['record'];
+    past: readonly PublicTeam[];
+    since: ReadonlySet<bigint> | undefined;
+  },
 ): RequestStatus {
   const { message, status } = request;
   if (request.operation) {
@@ -189,10 +200,12 @@ function statusOf(
   if (BigInt(runtime.now()) > message.expiresAt) {
     return 'expired';
   }
+  const isOfOldTeam = since && ![...request.teams].some((team) => since.has(team));
   const outdated =
-    message.kind === 'change' &&
-    record !== undefined &&
-    message.request.record !== core.recordOf(book.account, record);
+    isOfOldTeam ||
+    (message.kind === 'change' &&
+      record !== undefined &&
+      message.request.record !== core.recordOf(book.account, record));
   if (outdated) {
     return 'outdated';
   }
@@ -217,7 +230,8 @@ export function readState(runtime: Runtime, book: Book): AccountState {
     [...scanned.change, ...incoming].map((note) => [note.index, note]),
   );
   const history = formerTeams(book, scanned);
-  const past = pastTeams(book, record, history);
+  const past = pastTeams(book, scanned);
+  const since = teamsSinceReturn(runtime, book, scanned);
   const requests = collectRequests(book);
   addAnswers(book, requests);
   const spenders = recordSpenders(book, scanned);
@@ -232,7 +246,7 @@ export function readState(runtime: Runtime, book: Book): AccountState {
     }
     request.confirmations = goodConfirmations(book, request, now);
     request.approvals = request.team ? goodApprovals(book, request, request.team) : [];
-    request.status = statusOf(runtime, book, request, { record, past });
+    request.status = statusOf(runtime, book, request, { record, past, since });
   }
   return {
     record,

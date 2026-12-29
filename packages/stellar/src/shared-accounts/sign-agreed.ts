@@ -43,10 +43,10 @@ async function signOne(
 }
 
 /**
- * Adds the approvals people have already agreed to. Everything is checked as before any other approval.
+ * What this device owes the others: the approvals people have already agreed to, and their open requests for a new team. Everything is checked as before any other approval.
  * What needs the attention of a person is left to them.
  */
-export async function signAgreed(workspace: Workspace): Promise<void> {
+export async function payDebts(workspace: Workspace): Promise<void> {
   const { runtime, store } = workspace;
   for (const book of store.books.filter(({ agreed }) => agreed)) {
     const { requests } = readState(runtime, book);
@@ -66,4 +66,5 @@ export async function signAgreed(workspace: Workspace): Promise<void> {
       }
     }
   }
+  await workspace.carry();
 }

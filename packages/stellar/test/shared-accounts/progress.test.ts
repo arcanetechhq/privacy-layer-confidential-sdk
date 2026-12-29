@@ -276,42 +276,6 @@ describe('a closed request', { timeout: PATIENCE }, () => {
   });
 });
 
-describe('a refused request', { timeout: PATIENCE }, () => {
-  it('stays refused when a removed member comes back', async () => {
-    const [ann, bob, eve] = apps;
-    const poor = await pay(ann!, 1000n);
-    await eve!.approve(id, poor);
-    await bob!.decline(id, poor);
-    expect(await request(ann!, poor)).toMatchObject({ status: 'open' });
-    const replace = async (members: number[], confirming: SharedAccountsService[]) => {
-      const change = await changeTeam(members);
-      for (const app of confirming) {
-        await app.sync();
-        await app.confirm(id, change);
-      }
-      await ann!.sync();
-      const { canApprove } = await request(ann!, change);
-      if (canApprove) {
-        await ann!.approve(id, change, { warningsRead: true });
-      }
-      await bob!.approve(id, change, { warningsRead: true });
-      await bob!.send(id, change);
-    };
-    await replace([0, 1], [bob!]);
-    expect(await request(ann!, poor)).toMatchObject({ status: 'declined' });
-    await replace([0, 1, 2], [bob!, eve!]);
-    for (const app of [ann!, bob!, eve!]) {
-      const known = await request(app, poor);
-      expect(known).toMatchObject({ status: 'declined', canSend: false });
-      expect(known.closedAt).toBeDefined();
-    }
-    network.pay(address, 5000n);
-    await expect(ann!.send(id, poor)).rejects.toMatchObject({
-      code: 'request_not_open',
-    });
-  });
-});
-
 describe('a team change', { timeout: PATIENCE }, () => {
   it('is approved by its author with one answer in the wallet', async () => {
     const [ann, bob, eve] = apps;

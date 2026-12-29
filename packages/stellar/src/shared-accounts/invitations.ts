@@ -1,6 +1,7 @@
 import { Buffer } from 'buffer';
 import { newBook, type Book, type Runtime } from './book.js';
 import { post } from './channels.js';
+import { readableHistory } from './former-teams.js';
 import { addTeam } from './intake.js';
 import { core, type OpenTeam } from './core.js';
 import { accountAddress, lookupAll } from './members.js';
@@ -81,7 +82,7 @@ async function openJoin(
           { team, members: change.members },
           {
             name: message.name,
-            joined: invitation,
+            joined: { ...invitation, history: readableHistory(invitation.history) },
             people: readPeople(message.people),
           },
         )

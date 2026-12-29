@@ -18,8 +18,9 @@ import { packInvitation, packRequest } from './passing.js';
 import type { OpenedFile } from './unpacking.js';
 import type { SharedAccountsConfig } from './ports.js';
 import { buildMerge, buildPayment, type PaymentIntent } from './requests.js';
+import { carryRequest } from './carry.js';
 import { requireNotSending } from './sending.js';
-import { signAgreed } from './sign-agreed.js';
+import { payDebts } from './sign-agreed.js';
 import { readState } from './state.js';
 import { openStoreFile } from './store.js';
 import { proposeTeam, type TeamChangeIntent } from './team-change.js';
@@ -44,7 +45,7 @@ export class SharedAccountsService {
   sync(): Promise<SharedAccountView[]> {
     return this.workspace.inTurn(async () => {
       await this.workspace.sync();
-      await signAgreed(this.workspace);
+      await payDebts(this.workspace);
       return this.workspace.views();
     });
   }
@@ -250,6 +251,7 @@ export class SharedAccountsService {
       const { id } = request.message.request;
       forgetAgreed(book, id);
       requireNotSending(this.runtime, request);
+      await carryRequest(this.runtime, book, state, request);
       await post(this.runtime, book, teamInForce(state), {
         kind,
         request: id,

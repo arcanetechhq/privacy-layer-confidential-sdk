@@ -1,4 +1,5 @@
 import { viewId, type Book, type Runtime } from './book.js';
+import { carryRequests } from './carry.js';
 import { readChannels, sendAgain, whenOpen } from './channels.js';
 import type { PublishedNote } from './core.js';
 import { SharedAccountError } from './errors.js';
@@ -68,6 +69,13 @@ export class Workspace {
       throw new SharedAccountError('unknown_account', 'There is no such account.');
     }
     return book;
+  }
+
+  /** Tells the present team about own requests that are still open. */
+  async carry(): Promise<void> {
+    if (this.isExchangeReachable) {
+      await carryRequests(this.runtime, this.store, (book) => this.upToDate.has(book));
+    }
   }
 
   views(): Promise<SharedAccountView[]> {
