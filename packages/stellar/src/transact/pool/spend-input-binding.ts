@@ -95,7 +95,8 @@ function evidenceEphemeral(input: SpendEvidenceInput): FixedEphemeral {
   return {
     scalarDecimal,
     publicKeyHex: [point.x, point.y],
-    ecdhShared: input.sdk.ecdhSharedKey,
+    ecdhShared: (scalarHex, xHex, yHex) =>
+      input.sdk.ecdhSharedKey(scalarHex, xHex, yHex),
   };
 }
 
