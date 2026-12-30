@@ -151,7 +151,8 @@ function evidenceEphemeral(input: Parameters<typeof evidenceForPreparedDeposit>[
   return {
     scalarDecimal,
     publicKeyHex: [point.x, point.y],
-    ecdhShared: input.sdk.ecdhSharedKey,
+    ecdhShared: (scalarHex, xHex, yHex) =>
+      input.sdk.ecdhSharedKey(scalarHex, xHex, yHex),
   };
 }
 

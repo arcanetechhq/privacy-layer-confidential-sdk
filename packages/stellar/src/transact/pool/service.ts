@@ -106,6 +106,7 @@ export class PrivacyPoolService {
     privateAddressStpl1: string;
     amountStroops: bigint;
     tokenAddress: string;
+    ownerSpendScalarHex: string;
   }): Promise<Omit<AlignedDepositSlot, 'deposit'>> {
     const { commitment_hex, coin, depositScalarHex, precommitementHex } =
       await this.buildAlignedDepositSlot(parameters);
