@@ -49,6 +49,7 @@ export type StellarPrivacyClient = {
   waitForTransactionConfirmation: StellarPrivacyClientNetwork['waitForTransactionConfirmation'];
   fetchTransactionConfirmationStatus: StellarPrivacyClientNetwork['fetchTransactionConfirmationStatus'];
   getTransactionDetails: StellarPrivacyClientNetwork['getTransactionDetails'];
+  getOwnTransactionDetails: StellarPrivacyClientNetwork['getOwnTransactionDetails'];
   deriveKytPassageId: StellarPrivacyClientNetwork['deriveKytPassageId'];
   signPrivateAddressMessage: StellarPrivacyClientNetwork['signPrivateAddressMessage'];
   verifyPrivateAddressMessage: StellarPrivacyClientNetwork['verifyPrivateAddressMessage'];
@@ -93,6 +94,8 @@ export function createStellarPrivacyClientInstance(
     fetchTransactionConfirmationStatus: (txHash) =>
       composed.network.fetchTransactionConfirmationStatus(txHash),
     getTransactionDetails: (txHash) => composed.network.getTransactionDetails(txHash),
+    getOwnTransactionDetails: (input) =>
+      composed.network.getOwnTransactionDetails(input),
     deriveKytPassageId: (input) => composed.network.deriveKytPassageId(input),
     signPrivateAddressMessage: (input) =>
       composed.network.signPrivateAddressMessage(input),

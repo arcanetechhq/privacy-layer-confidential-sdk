@@ -68,6 +68,10 @@ export type {
 } from './types.js';
 export type { StellarTransactionDetails } from './rpc/index.js';
 export type {
+  StellarOwnTransactionDetails,
+  StellarPublicWithdrawal,
+} from './client/own-transaction.js';
+export type {
   StellarAvailablePrivateRecordsFilter,
   StellarPublicBalanceInput,
 } from './state/index.js';
