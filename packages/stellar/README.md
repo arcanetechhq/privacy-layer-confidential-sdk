@@ -26,6 +26,7 @@ This package provides:
 - `createStellarSharedAccounts()` holds accounts that belong to several people: M of N members approve every operation
 - `@arcanetech/privacy-sdk-stellar/exit` withdraws the money of a shared account without any service, also as a ready page: `exit/page.html`
 - `getTransactionDetails()` returns confirmation status plus pool owner, public signals, ciphertext, and output commitments when the transaction invoked the pool
+- `getOwnTransactionDetails()` adds which of your notes the transaction spent and what it withdrew, so you can rebuild history on a new device
 
 ## Browser Example
 

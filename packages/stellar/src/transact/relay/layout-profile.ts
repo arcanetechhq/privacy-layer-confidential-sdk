@@ -19,6 +19,7 @@ type ZkLayoutShape = {
 
 export type RelayLayoutProfile = {
   nonce: bigint;
+  inputCount: number;
   signalCount: number;
   fieldBytes: number;
   prefixBytes: number;
@@ -100,6 +101,7 @@ function profileFromShape(
   const stateRoot = publicOutputsLength;
   return {
     nonce,
+    inputCount: shape.nIns,
     signalCount,
     fieldBytes: FIELD_BYTES,
     prefixBytes: PREFIX_BYTES,

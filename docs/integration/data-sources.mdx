@@ -47,6 +47,7 @@ These methods store values produced by the wallet's private-address setup. They 
 | `invoicePaymentBindingMessage({ invoiceId, passageId, privateAddress })` | Build the invoice payment message that the payer signs |
 | `deriveKytPassageId({ owner, publicSignals, zkConfigNonce, ciphertextHex })` | Recompute the passage id from pool transaction evidence |
 | `getTransactionDetails(txHash)` | Read confirmation status, ledger, time, pool owner, public signals, ciphertext, and output commitments |
+| `getOwnTransactionDetails({ txHash, walletPublicKey, privKeyScalarHex, commitments })` | Read the same details, which of your notes the transaction spent, and its public withdrawal |
 
 Use `getTransactionDetails` when you need the on-chain evidence for a submitted pool transaction. Pass the returned `owner`, `publicSignals`, `zkConfigNonce`, and `ciphertextHex` to `deriveKytPassageId`.
 
@@ -79,9 +80,26 @@ if (verdict.kind === 'spendable') {
 | `{ kind: 'spendable' }` | The commitment matches, the leaf is in the pool, and the nullifier is unspent. |
 | `{ kind: 'pending' }` | The commitment matches, and the leaf is not in the pool yet. Keep the note and assess it again after you sync pool state. |
 | `{ kind: 'dead', reason: 'commitment_mismatch' }` | The decrypted fields do not match the delivered commitment. Do not store the note. |
-| `{ kind: 'dead', reason: 'nullifier_consumed' }` | The note is already spent. Do not store the note. |
+| `{ kind: 'dead', reason: 'nullifier_consumed' }` | The note is already spent. Only its owner can spend it, so the payment itself was valid. Show it as received and do not add it to the spendable balance. |
 
 Pass `poolContractId` when the note belongs to a pool other than the pool on the client. Set `note.application_id` when that note was opened for an application other than the one configured on the client.
+
+## Rebuild history on a new device {#rebuild-history-on-a-new-device}
+
+Call `getOwnTransactionDetails` for the transaction that delivered a note. Pass the commitments of every note you hold for the account.
+
+```tsx
+const details = await client.getOwnTransactionDetails({
+  txHash,
+  walletPublicKey,
+  privKeyScalarHex,
+  commitments: ownNotes.map((note) => note.commitment),
+});
+```
+
+When `spentCommitments` is empty, the note is a payment from someone else. Otherwise the account sent the transaction itself, and the delivered note is its change. `publicWithdrawal` then holds the amount and recipient of a withdrawal. It is absent for a private transfer.
+
+The call fails when the network no longer returns the transaction. Public RPC nodes keep transactions for a limited time.
 
 ## Updates after a transaction
 

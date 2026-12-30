@@ -4,6 +4,10 @@ import type { StellarTransactEnvironment } from '../transact/environment/types.j
 import { assessIncomingNoteWithEnvironment } from './assess-incoming-note-network.js';
 import type { AssessIncomingNoteClientInput } from './assess-incoming-note-network.js';
 import {
+  getOwnTransactionDetailsWithEnvironment,
+  type OwnTransactionInput,
+} from './own-transaction-network.js';
+import {
   checkPrivateRecordSpendStatusWithEnvironment,
   checkRegistrationStatusWithEnvironment,
   fetchTransactionConfirmationStatusWithEnvironment,
@@ -105,6 +109,9 @@ function createAssessmentNetworkFacet(input: {
         state,
         ...assessmentInput,
       }),
+
+    getOwnTransactionDetails: (ownInput: OwnTransactionInput) =>
+      getOwnTransactionDetailsWithEnvironment({ transactEnvironment, ...ownInput }),
   };
 }
 
